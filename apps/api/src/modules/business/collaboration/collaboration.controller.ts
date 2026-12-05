@@ -1,5 +1,5 @@
 import {
-  Body,Controller,Get,Param,Patch,Post,Req
+  Body,Controller,Get,Param,Patch,Post,Query,Req
 } from "@nestjs/common";
 import type { ApiSuccess,TenantContext } from "@corebiz/contracts";
 import type { AuthenticatedRequest } from "../../platform/auth/auth.types";
@@ -134,6 +134,21 @@ export class CollaborationController{
   @RequirePermission("projects.read")
   async whiteboard(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string):Promise<ApiSuccess<unknown>>{
     return {ok:true,data:await this.collaboration.whiteboard(this.ctx(req),boardId)};
+  }
+
+  @Get("whiteboards/:boardId/changes")
+  @RequirePermission("projects.read")
+  async whiteboardChanges(
+    @Req() req:AuthenticatedRequest,
+    @Param("boardId") boardId:string,
+    @Query("since") since:string
+  ):Promise<ApiSuccess<unknown>>{
+    return {
+      ok:true,
+      data:await this.collaboration.whiteboardChanges(
+        this.ctx(req),boardId,since
+      )
+    };
   }
 
   @Post("whiteboards/:boardId/elements")
