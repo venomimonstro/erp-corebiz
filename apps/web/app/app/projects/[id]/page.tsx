@@ -306,6 +306,10 @@ export default function ProjectPage() {
           </div>
           <div className="header-actions">
             <a className="secondary-button" href="/app/projects">Все проекты</a>
+            {projectId?<a className="secondary-button"
+              href={"/app/boards?project="+encodeURIComponent(projectId)}>Доска задач</a>:null}
+            {projectId?<a className="secondary-button"
+              href={"/app/whiteboards?project="+encodeURIComponent(projectId)}>Доска идей</a>:null}
             <button onClick={() => void addMilestone()} type="button">+ Этап</button>
             <button onClick={() => void addTime()} type="button">+ Время</button>
             <button onClick={() => void addDeliverable()} type="button">+ Результат</button>
