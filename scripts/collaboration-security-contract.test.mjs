@@ -218,3 +218,13 @@ test("platform operator provisioning is offline, MFA-gated and audited",async()=
   assert.match(script,/UPDATE user_session/);
   assert.doesNotMatch(script,/CREATE USER|password=.*admin/i);
 });
+
+
+test("every project receives a collaboration board automatically",async()=>{
+  const migration=await source("infrastructure/postgres/279_project_board_autocreate.sql");
+  assert.match(migration,/CREATE TRIGGER work_project_seed_collaboration_board/);
+  assert.match(migration,/AFTER INSERT ON work_project/);
+  assert.match(migration,/WHERE NOT EXISTS\(/);
+  assert.match(migration,/'В работе',300,'#f59e0b','IN_PROGRESS'/);
+  assert.match(migration,/'Готово',500,'#10b981','DONE'/);
+});
