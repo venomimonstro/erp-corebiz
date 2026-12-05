@@ -24,6 +24,16 @@
 - Перечень открытых release-блокеров: [Sprints 54–60](docs/SPRINTS_54_TO_60_IMPLEMENTATION_STATUS.md).
 - Первый коммерческий контур: **ERP Core + CRM + Tasks + Catalog + Sales + Procurement + Inventory + Finance Lite + Billing + Support**.
 
+## Production SaaS deployment
+
+- Автоустановка на Debian/Ubuntu: `sudo bash scripts/install-server.sh`.
+- Обновление напрямую из `main` с backup-first: `sudo bash scripts/update-production.sh`.
+- Backup: `scripts/backup-production.sh`; guarded restore: `scripts/restore-production.sh`.
+- Production stack: Caddy HTTPS + Web + API + Worker + private PostgreSQL/Redis.
+- API/Worker используют отдельную PostgreSQL-роль `corebiz_app` без SUPERUSER/BYPASSRLS; миграции выполняются владельцем схемы.
+- Project collaboration: `/app/boards` (Kanban/WIP/checklists/labels/dependencies) и `/app/whiteboards` (brainstorm boards with incremental sync).
+- Подробно: [Production install/update/restore](docs/PRODUCTION_INSTALL.md).
+
 ## Главный принцип
 
 > Пользователь видит свой бизнес, а не устройство ERP.
