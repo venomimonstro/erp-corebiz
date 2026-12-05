@@ -53,17 +53,42 @@ function validateProductionSecurity(webOrigin:string):void{
     throw new Error("ENV_COREBIZ_UNISENDER_WEBHOOK_AUTH_TOO_SHORT");
   }
 
-  const storageEndpoint=required("COREBIZ_STORAGE_ENDPOINT");
-  validHttpsUrl("COREBIZ_STORAGE_ENDPOINT",storageEndpoint);
-  required("COREBIZ_STORAGE_BUCKET");
-  required("COREBIZ_STORAGE_ACCESS_KEY");
-  required("COREBIZ_STORAGE_SECRET_KEY");
+  // Attachments are a separately operated capability. A new SaaS instance
+  // may launch CRM/ERP before private object storage is connected, but the
+  // attachment endpoints themselves remain fail-closed in production.
+  if(process.env.COREBIZ_SUPPORT_ATTACHMENTS_ENABLED==="true"){
+    const storageEndpoint=required("COREBIZ_STORAGE_ENDPOINT");
+    validHttpsUrl("COREBIZ_STORAGE_ENDPOINT",storageEndpoint);
+    required("COREBIZ_STORAGE_BUCKET");
+    required("COREBIZ_STORAGE_ACCESS_KEY");
+    required("COREBIZ_STORAGE_SECRET_KEY");
 
-  const scanner=required("COREBIZ_FILE_SCAN_URL");
-  validHttpsUrl("COREBIZ_FILE_SCAN_URL",scanner);
-  const scannerToken=required("COREBIZ_FILE_SCAN_TOKEN");
-  if(scannerToken.length<24){
-    throw new Error("ENV_COREBIZ_FILE_SCAN_TOKEN_TOO_SHORT");
+    const scanner=required("COREBIZ_FILE_SCAN_URL");
+    validHttpsUrl("COREBIZ_FILE_SCAN_URL",scanner);
+    const scannerToken=required("COREBIZ_FILE_SCAN_TOKEN");
+    if(scannerToken.length<24){
+      throw new Error("ENV_COREBIZ_FILE_SCAN_TOKEN_TOO_SHORT");
+    }
+  }
+
+  // Monthly SaaS checkout is optional for non-commercial/staging installs,
+  // but a production installer enabling billing must fail before accepting
+  // traffic unless the platform YooKassa contour is complete.
+  if(process.env.COREBIZ_SAAS_BILLING_ENABLED==="true"){
+    const shopId=required("COREBIZ_SAAS_YOOKASSA_SHOP_ID");
+    if(!/^\d{3,30}$/.test(shopId)){
+      throw new Error("ENV_COREBIZ_SAAS_YOOKASSA_SHOP_ID_INVALID");
+    }
+    const secret=required("COREBIZ_SAAS_YOOKASSA_SECRET");
+    if(secret.length<8||secret.length>300){
+      throw new Error("ENV_COREBIZ_SAAS_YOOKASSA_SECRET_INVALID");
+    }
+    const returnOrigin=required("COREBIZ_PAYMENT_RETURN_ORIGIN");
+    validHttpsUrl("COREBIZ_PAYMENT_RETURN_ORIGIN",returnOrigin);
+    const encryptionKey=required("COREBIZ_PAYMENT_ENCRYPTION_KEY");
+    if(!/^[0-9a-f]{64}$/i.test(encryptionKey)){
+      throw new Error("ENV_COREBIZ_PAYMENT_ENCRYPTION_KEY_INVALID");
+    }
   }
 }
 
