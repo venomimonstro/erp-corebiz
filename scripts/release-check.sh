@@ -25,8 +25,8 @@ node scripts/migration-preflight.mjs
 echo "[release] source stability preflight"
 pnpm stability:check
 
-echo "[release] standalone migration gate regression tests"
-node --test scripts/migration-preflight.test.mjs scripts/env-boundary.test.mjs scripts/security-runtime-grants.test.mjs
+echo "[release] standalone migration/security regression tests"
+node --test scripts/migration-preflight.test.mjs scripts/env-boundary.test.mjs scripts/security-runtime-grants.test.mjs scripts/collaboration-security-contract.test.mjs
 
 echo "[release] compare WMS business invariants with benchmark"
 node --test scripts/wms-moysklad-axelot-contract.test.mjs
