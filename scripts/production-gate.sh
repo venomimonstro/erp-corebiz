@@ -38,7 +38,7 @@ if [[ "${COREBIZ_DISPOSABLE_DATABASE_URL}" == "${COREBIZ_RESTORE_DATABASE_URL}" 
   exit 1
 fi
 
-for binary in psql pg_dump pg_restore node pnpm sha256sum; do
+for binary in psql pg_dump pg_restore node pnpm sha256sum git; do
   if ! command -v "$binary" >/dev/null 2>&1; then
     echo "[production-gate] BLOCKED: $binary is required" >&2
     exit 1
@@ -69,7 +69,12 @@ done
 
 EVIDENCE_DIR="${COREBIZ_RELEASE_EVIDENCE_DIR:-./artifacts/release-gate}"
 mkdir -p "$EVIDENCE_DIR"
-RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)"
+RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$"
+RELEASE_SHA="$(git rev-parse HEAD)"
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "[production-gate] BLOCKED: tracked source changes must be committed" >&2
+  exit 1
+fi
 MANIFEST="$EVIDENCE_DIR/release-gate-$RUN_ID.json"
 BACKUP_DIR="$(mktemp -d)"
 cleanup() {
@@ -95,7 +100,8 @@ write_manifest() {
 
   cat > "$MANIFEST" <<JSON
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "commitSha": "$RELEASE_SHA",
   "runId": "$RUN_ID",
   "status": "$status",
   "generatedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
@@ -144,7 +150,6 @@ pass_step "AUTH:RUNTIME_RLS"
 echo "[production-gate] 3/13 SECURITY DEFINER grant gate"
 psql "${COREBIZ_DISPOSABLE_DATABASE_URL}" -X -q -v ON_ERROR_STOP=1 \
   -f scripts/security_runtime_function_gate.sql
-pass_step "CORE:SECURITY"
 
 echo "[production-gate] OWNER-role integrity and RBAC escalation gate"
 psql "${COREBIZ_DISPOSABLE_DATABASE_URL}" -X -q -v ON_ERROR_STOP=1 \
@@ -158,6 +163,7 @@ pass_step "BILLING:SUBSCRIPTION_INTEGRITY"
 echo "[production-gate] tenant lifecycle / public-worker operability gate"
 psql "${COREBIZ_DISPOSABLE_DATABASE_URL}" -X -q -v ON_ERROR_STOP=1 \
   -f scripts/security_tenant_operability_gate.sql
+pass_step "CORE:SECURITY"
 
 echo "[production-gate] 4/13 API business journey"
 node scripts/smoke-user-journey.mjs
@@ -234,8 +240,17 @@ if [[ -z "$RESTORED_MIGRATIONS" || "$RESTORED_MIGRATIONS" -le 0 ]]; then
   exit 1
 fi
 
-psql "${COREBIZ_RESTORE_DATABASE_URL}" -X -q -v ON_ERROR_STOP=1 \
-  -c "SELECT count(*) FROM tenant;" >/dev/null
+for relation in schema_migration tenant; do
+  source_count="$(psql "$COREBIZ_DISPOSABLE_DATABASE_URL" -X -q -t -A -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM $relation;")"
+  restored_count="$(psql "$COREBIZ_RESTORE_DATABASE_URL" -X -q -t -A -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM $relation;")"
+  if [[ "$source_count" != "$restored_count" ]]; then
+    echo "[production-gate] FAIL: restored $relation count differs from source" >&2
+    false
+  fi
+done
+for gate in security_tenant_rls_gate.sql security_runtime_function_gate.sql security_subscription_integrity_gate.sql; do
+  psql "$COREBIZ_RESTORE_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f "scripts/$gate"
+done
 pass_step "CORE:RESTORE"
 
 echo "[production-gate] 12/13 noisy-neighbor / runtime pressure gate"
@@ -256,6 +271,10 @@ pass_step "CORE:PERFORMANCE"
 echo "[production-gate] 13/13 release-readiness structural diagnostics"
 echo "[production-gate] NOTE: tenant-specific readiness diagnostics must be run with app.tenant_id set for each pilot tenant."
 
+if [[ "$(git rev-parse HEAD)" != "$RELEASE_SHA" || -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  echo "[production-gate] FAIL: source changed during acceptance" >&2
+  false
+fi
 write_manifest "PASS"
 trap - ERR
 
