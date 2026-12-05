@@ -1,0 +1,119 @@
+import {
+  Body,Controller,Get,Param,Patch,Post,Req
+} from "@nestjs/common";
+import type { ApiSuccess,TenantContext } from "@corebiz/contracts";
+import type { AuthenticatedRequest } from "../../platform/auth/auth.types";
+import { RequirePermission } from "../../platform/authorization/require-permission.decorator";
+import { CollaborationService } from "./collaboration.service";
+
+@Controller("collaboration")
+export class CollaborationController{
+  constructor(private readonly collaboration:CollaborationService){}
+
+  @Get("task-boards")
+  @RequirePermission("tasks.read")
+  async taskBoards(@Req() req:AuthenticatedRequest):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.listTaskBoards(this.ctx(req))};
+  }
+
+  @Post("task-boards")
+  @RequirePermission("tasks.write")
+  async createTaskBoard(@Req() req:AuthenticatedRequest,@Body() body:{name?:string;projectId?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.createTaskBoard(this.ctx(req),body)};
+  }
+
+  @Get("task-boards/:boardId")
+  @RequirePermission("tasks.read")
+  async taskBoard(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.taskBoard(this.ctx(req),boardId)};
+  }
+
+  @Post("task-boards/:boardId/columns")
+  @RequirePermission("tasks.write")
+  async addColumn(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string,@Body() body:{name?:string;wipLimit?:number|null}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.addColumn(this.ctx(req),boardId,body)};
+  }
+
+  @Post("task-boards/:boardId/tasks")
+  @RequirePermission("tasks.write")
+  async createBoardTask(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string,@Body() body:any):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.createBoardTask(this.ctx(req),boardId,body)};
+  }
+
+  @Patch("task-boards/:boardId/tasks/:taskId/move")
+  @RequirePermission("tasks.write")
+  async moveBoardTask(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string,@Param("taskId") taskId:string,@Body() body:any):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.moveBoardTask(this.ctx(req),boardId,taskId,body)};
+  }
+
+  @Get("tasks/:taskId")
+  @RequirePermission("tasks.read")
+  async task(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.taskDetail(this.ctx(req),taskId)};
+  }
+
+  @Post("tasks/:taskId/checklists")
+  @RequirePermission("tasks.write")
+  async addChecklist(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Body() body:{title?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.addChecklist(this.ctx(req),taskId,body)};
+  }
+
+  @Post("tasks/:taskId/checklists/:checklistId/items")
+  @RequirePermission("tasks.write")
+  async addChecklistItem(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Param("checklistId") checklistId:string,@Body() body:{title?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.addChecklistItem(this.ctx(req),taskId,checklistId,body)};
+  }
+
+  @Patch("checklist-items/:itemId")
+  @RequirePermission("tasks.write")
+  async toggleChecklistItem(@Req() req:AuthenticatedRequest,@Param("itemId") itemId:string,@Body() body:{isDone?:boolean;version?:number}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.toggleChecklistItem(this.ctx(req),itemId,body)};
+  }
+
+  @Post("tasks/:taskId/comments")
+  @RequirePermission("tasks.write")
+  async addComment(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Body() body:{body?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.addComment(this.ctx(req),taskId,body)};
+  }
+
+  @Get("whiteboards")
+  @RequirePermission("projects.read")
+  async whiteboards(@Req() req:AuthenticatedRequest):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.listWhiteboards(this.ctx(req))};
+  }
+
+  @Post("whiteboards")
+  @RequirePermission("projects.write")
+  async createWhiteboard(@Req() req:AuthenticatedRequest,@Body() body:{name?:string;projectId?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.createWhiteboard(this.ctx(req),body)};
+  }
+
+  @Get("whiteboards/:boardId")
+  @RequirePermission("projects.read")
+  async whiteboard(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.whiteboard(this.ctx(req),boardId)};
+  }
+
+  @Post("whiteboards/:boardId/elements")
+  @RequirePermission("projects.write")
+  async createElement(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string,@Body() body:any):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.createWhiteboardElement(this.ctx(req),boardId,body)};
+  }
+
+  @Patch("whiteboards/:boardId/elements/:elementId")
+  @RequirePermission("projects.write")
+  async updateElement(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string,@Param("elementId") elementId:string,@Body() body:any):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.updateWhiteboardElement(this.ctx(req),boardId,elementId,body)};
+  }
+
+  @Post("whiteboards/:boardId/elements/:elementId/archive")
+  @RequirePermission("projects.write")
+  async archiveElement(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string,@Param("elementId") elementId:string,@Body() body:{version?:number}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.archiveWhiteboardElement(this.ctx(req),boardId,elementId,body)};
+  }
+
+  private ctx(req:AuthenticatedRequest):TenantContext{
+    const auth=req.auth!;
+    return {tenantId:auth.tenantId,userId:auth.userId,membershipId:auth.membershipId};
+  }
+}
