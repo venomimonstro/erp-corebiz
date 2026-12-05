@@ -130,7 +130,9 @@ BEGIN
       'storefront_cart_line',
       'service_resource_schedule',
       'service_resource_block',
-      'role_permission'
+      'role_permission',
+      'task_label_link',
+      'task_dependency'
     ]::text[]);
 
   IF v_unsafe_delete IS NOT NULL THEN
