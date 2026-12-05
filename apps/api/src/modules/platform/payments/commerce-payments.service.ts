@@ -19,6 +19,7 @@ type Intent = {
   status:string; currency:string; provider_payment_id:string|null;
   provider_idempotency_key:string; confirmation_url:string|null;
   customer_email:string;fiscal_provider?:"YOOKASSA"|"ATOL_ONLINE";
+  seat_count:number|null;unit_price_minor:string|null;
 };
 type SellerConfig = {
   shop_id:string; encrypted_secret:string; vat_code:number;
@@ -427,9 +428,8 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
     }
     const cred=this.platform();
     const row=await this.database.withTenantTransaction(context,async client=>{
-      // Serialize checkout attempts for one tenant before looking for an
-      // existing intent. Together with the partial unique index this prevents
-      // concurrent unpaid subscription charges.
+      // Serialize pricing and checkout for one tenant. The payment intent is a
+      // financial snapshot: later membership changes never mutate its amount.
       const subscription=await client.query<{tenant_id:string}>(
         "SELECT tenant_id FROM tenant_subscription WHERE tenant_id=$1 FOR UPDATE",
         [context.tenantId]);
@@ -438,13 +438,42 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
           "Подписка компании не найдена. Обратитесь в поддержку."
         );
       }
-      const plan=await client.query<{id:string;code:string;monthly_price_minor:string}>(
-        `SELECT id,code,monthly_price_minor::text FROM billing_plan
+
+      const plan=await client.query<{
+        id:string;code:string;monthly_price_minor:string;
+        billing_mode:"FIXED"|"PER_SEAT";seat_price_minor:string|null;
+        min_seats:number;
+      }>(
+        `SELECT id,code,monthly_price_minor::text,billing_mode,
+                seat_price_minor::text,min_seats
+         FROM billing_plan
          WHERE code=$1 AND status='ACTIVE' AND currency='RUB'`,
         [planCode.toUpperCase()]);
-      if(!plan.rows[0]||BigInt(plan.rows[0].monthly_price_minor)<=0n){
+      const selected=plan.rows[0];
+      if(!selected)throw new BadRequestException("Платный тариф недоступен");
+
+      const seats=await client.query<{count:number}>(
+        `SELECT count(*)::integer AS count
+         FROM tenant_membership
+         WHERE tenant_id=$1 AND status='ACTIVE'`,
+        [context.tenantId]
+      );
+      const activeSeats=Math.max(1,Number(seats.rows[0]?.count??0));
+      const billedSeats=selected.billing_mode==="PER_SEAT"
+        ?Math.max(activeSeats,selected.min_seats)
+        :null;
+      const unitPrice=selected.billing_mode==="PER_SEAT"
+        ?BigInt(selected.seat_price_minor??"0")
+        :null;
+      const amount=selected.billing_mode==="PER_SEAT"
+        ?unitPrice!*BigInt(billedSeats!)
+        :BigInt(selected.monthly_price_minor);
+
+      if(amount<=0n||amount>1000000000000000n||
+        (selected.billing_mode==="PER_SEAT"&&unitPrice!<=0n)){
         throw new BadRequestException("Платный тариф недоступен");
       }
+
       const user=await client.query<{
         email:string;email_verified_at:Date|null;
       }>(
@@ -458,26 +487,63 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
           "Перед оплатой тарифа подтвердите email в настройках аккаунта"
         );
       }
+
       const existing=await client.query<Intent>(
         `SELECT * FROM commerce_payment_intent
          WHERE tenant_id=$1 AND purpose='SAAS' AND plan_id=$2
            AND status IN ('NEW','PENDING')
          ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
-        [context.tenantId,plan.rows[0].id]);
-      if(existing.rows[0])return {intent:existing.rows[0],code:plan.rows[0].code};
+        [context.tenantId,selected.id]);
+      const open=existing.rows[0];
+      if(open){
+        // Once YooKassa has issued a provider payment, its amount is immutable.
+        // Return that checkout. A NEW local intent without provider state may
+        // be safely replaced if the seat snapshot changed.
+        if(open.provider_payment_id || open.status==="PENDING"){
+          return {intent:open,code:selected.code};
+        }
+        const snapshotMatches=
+          open.amount_minor===amount.toString() &&
+          (selected.billing_mode!=="PER_SEAT" ||
+            (open.seat_count===billedSeats &&
+             open.unit_price_minor===unitPrice!.toString()));
+        if(snapshotMatches)return {intent:open,code:selected.code};
+
+        await client.query(
+          `UPDATE commerce_payment_intent
+           SET status='CANCELED',updated_at=now()
+           WHERE tenant_id=$1 AND id=$2 AND status='NEW'
+             AND provider_payment_id IS NULL`,
+          [context.tenantId,open.id]
+        );
+      }
+
       const id=randomUUID();
       const result=await client.query<Intent>(
         `INSERT INTO commerce_payment_intent(
           id,tenant_id,purpose,plan_id,amount_minor,provider_idempotency_key,
-          customer_email
-        ) VALUES ($1,$2,'SAAS',$3,$4,$5,$6) RETURNING *`,
-        [id,context.tenantId,plan.rows[0].id,plan.rows[0].monthly_price_minor,
-          providerIdempotencyKey("corebiz-saas-"+id),user.rows[0].email]);
-      return {intent:result.rows[0]!,code:plan.rows[0].code};
+          customer_email,seat_count,unit_price_minor
+        ) VALUES ($1,$2,'SAAS',$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [
+          id,context.tenantId,selected.id,amount.toString(),
+          providerIdempotencyKey("corebiz-saas-"+id),user.rows[0].email,
+          billedSeats,unitPrice?.toString()??null
+        ]
+      );
+      return {intent:result.rows[0]!,code:selected.code};
     });
-    return this.createProviderPayment(row.intent,cred,
-      this.receiptForSaas(row.intent.customer_email,row.intent.amount_minor,row.code),
-      "CoreBiz "+row.code,this.returnUrl("/app/settings/billing"));
+
+    const seatDescription=row.intent.seat_count&&row.intent.unit_price_minor
+      ?" · "+row.intent.seat_count+" польз."
+      :"";
+    return this.createProviderPayment(
+      row.intent,cred,
+      this.receiptForSaas(
+        row.intent.customer_email,row.intent.amount_minor,row.code+seatDescription
+      ),
+      ("CoreBiz "+row.code+seatDescription).slice(0,128),
+      this.returnUrl("/app/settings/billing")
+    );
   }
   async beginStore(cartKey:string){
     if(typeof cartKey!=="string" || !/^cart_[A-Za-z0-9_-]{20,100}$/.test(cartKey)){
@@ -956,11 +1022,23 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
            WHERE tenant_id=$1`,
           [intent.tenant_id,intent.plan_id,payment.id,intent.amount_minor]);
         await client.query(
-          `INSERT INTO billing_event(tenant_id,event_type,subscription_status,
-              amount_minor,currency,provider,provider_reference,idempotency_key)
-           VALUES($1,'payment_confirmed','ACTIVE',$2,'RUB','YOOKASSA',$3,$4)
+          `INSERT INTO billing_event(
+             tenant_id,event_type,subscription_status,amount_minor,currency,
+             provider,provider_reference,idempotency_key,payload
+           )
+           VALUES(
+             $1,'payment_confirmed','ACTIVE',$2,'RUB','YOOKASSA',$3,$4,$5
+           )
            ON CONFLICT DO NOTHING`,
-          [intent.tenant_id,intent.amount_minor,payment.id,"yookassa:"+intent.id]);
+          [
+            intent.tenant_id,intent.amount_minor,payment.id,
+            "yookassa:"+intent.id,
+            JSON.stringify({
+              planId:intent.plan_id,
+              seatCount:intent.seat_count,
+              unitPriceMinor:intent.unit_price_minor
+            })
+          ]);
         await client.query(
           `UPDATE commerce_payment_intent SET status='SUCCEEDED',
             fiscal_status=$3,last_checked_at=now(),updated_at=now()
