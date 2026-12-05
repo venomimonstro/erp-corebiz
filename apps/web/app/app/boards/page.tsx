@@ -560,6 +560,39 @@ export default function BoardsPage(){
               </div>
             </div>
 
+            <div className="task-view-toolbar">
+              <div className="task-view-tabs">
+                {([
+                  ["BOARD","Доска"],
+                  ["LIST","Список"],
+                  ["TIMELINE","Timeline"]
+                ] as const).map(([code,title])=>
+                  <button
+                    type="button"
+                    key={code}
+                    className={view===code?"active":""}
+                    onClick={()=>setView(code)}
+                  >{title}</button>
+                )}
+              </div>
+              <div className="task-view-filters">
+                <input
+                  value={query}
+                  onChange={e=>setQuery(e.target.value)}
+                  placeholder="Поиск задач"
+                />
+                <select
+                  value={assigneeFilter}
+                  onChange={e=>setAssigneeFilter(e.target.value)}
+                >
+                  <option value="">Все исполнители</option>
+                  {Array.from(new Set(board.cards.map(x=>x.responsible_email)))
+                    .sort()
+                    .map(email=><option key={email} value={email}>{email}</option>)}
+                </select>
+              </div>
+            </div>
+
             {canEdit?<div className="quick-task-create">
               <input
                 value={newTask}
@@ -578,9 +611,9 @@ export default function BoardsPage(){
               </button>
             </div>:null}
 
-            <div className="advanced-task-board">
+            {view==="BOARD"?<div className="advanced-task-board">
               {board.columns.map(column=>{
-                const cards=board.cards.filter(c=>c.column_id===column.id);
+                const cards=filteredCards.filter(c=>c.column_id===column.id);
                 return <section
                   className="advanced-task-column"
                   key={column.id}
@@ -660,15 +693,106 @@ export default function BoardsPage(){
                     )}
                     {!cards.length
                       ?<div className="kanban-empty">
-                        {canEdit
-                          ?"Перетащите карточку сюда"
-                          :"Нет задач"}
+                        {query||assigneeFilter
+                          ?"Нет задач по фильтру"
+                          :canEdit?"Перетащите карточку сюда":"Нет задач"}
                       </div>
                       :null}
                   </div>
                 </section>;
               })}
-            </div>
+            </div>:null}
+
+            {view==="LIST"?<div className="data-table-wrap task-list-view">
+              <table className="data-table">
+                <thead><tr>
+                  <th>Задача</th>
+                  <th>Статус</th>
+                  <th>Исполнитель</th>
+                  <th>Приоритет</th>
+                  <th>Начало</th>
+                  <th>Срок</th>
+                  <th>Чек-лист</th>
+                </tr></thead>
+                <tbody>
+                  {filteredCards.map(card=><tr
+                    key={card.id}
+                    onClick={()=>void openTask(card.id)}
+                    className="clickable-row"
+                  >
+                    <td>
+                      <strong>{card.title}</strong>
+                      {card.labels.length?<small>
+                        {card.labels.map(x=>x.name).join(" · ")}
+                      </small>:null}
+                    </td>
+                    <td>{board.columns.find(x=>x.id===card.column_id)?.name??card.state}</td>
+                    <td>{card.responsible_email}</td>
+                    <td><span className={"priority "+card.priority.toLowerCase()}>
+                      {priorityTitle[card.priority]}
+                    </span></td>
+                    <td>{card.start_at?due(card.start_at):"—"}</td>
+                    <td className={
+                      card.due_at&&new Date(card.due_at).getTime()<Date.now()&&
+                      card.state!=="DONE"?"danger-text":""
+                    }>{due(card.due_at)}</td>
+                    <td>{card.checklist_done}/{card.checklist_total}</td>
+                  </tr>)}
+                </tbody>
+              </table>
+              {!filteredCards.length?<div className="table-empty">
+                <strong>Задач не найдено</strong>
+                <span>Измените фильтры или создайте новую задачу.</span>
+              </div>:null}
+            </div>:null}
+
+            {view==="TIMELINE"?<div className="task-timeline">
+              <header>
+                <strong>{timeline.labelStart}</strong>
+                <span>Временная шкала задач</span>
+                <strong>{timeline.labelEnd}</strong>
+              </header>
+              <div className="timeline-grid">
+                {filteredCards.map(card=>{
+                  const startAt=new Date(
+                    card.start_at??card.due_at??new Date(timeline.min).toISOString()
+                  ).getTime();
+                  const dueAt=new Date(
+                    card.due_at??card.start_at??new Date(startAt+86400000).toISOString()
+                  ).getTime();
+                  const safeEnd=Math.max(dueAt,startAt+6*60*60*1000);
+                  const left=Math.max(
+                    0,Math.min(98,((startAt-timeline.min)/timeline.span)*100)
+                  );
+                  const width=Math.max(
+                    2,
+                    Math.min(
+                      100-left,
+                      ((safeEnd-startAt)/timeline.span)*100
+                    )
+                  );
+                  return <article key={card.id} onClick={()=>void openTask(card.id)}>
+                    <div className="timeline-task-label">
+                      <strong>{card.title}</strong>
+                      <span>{card.responsible_email.split("@")[0]}</span>
+                    </div>
+                    <div className="timeline-track">
+                      <span
+                        className={
+                          "timeline-bar priority-"+card.priority.toLowerCase()
+                        }
+                        style={{left:left+"%",width:width+"%"}}
+                        title={(card.start_at?due(card.start_at):"без начала")+
+                          " → "+due(card.due_at)}
+                      />
+                    </div>
+                  </article>;
+                })}
+                {!filteredCards.length?<div className="timeline-empty">
+                  Нет задач по текущему фильтру.
+                </div>:null}
+              </div>
+            </div>:null}
           </>:!loading
             ?<div className="empty-state">
               {canEdit
