@@ -153,10 +153,18 @@ test("SaaS checkout snapshots per-seat pricing and fiscal setup",async()=>{
   assert.match(migration,/billing_mode/);
   assert.match(migration,/seat_price_minor=15000/);
   assert.match(migration,/seat_count integer/);
+  const publicPlan=await source("infrastructure/postgres/276_public_corebiz_plan.sql");
+  const publication=await source("infrastructure/postgres/277_plan_publication_fail_closed.sql");
+  assert.match(publicPlan,/publicly_available/);
+  assert.match(publicPlan,/entitlement_value=to_jsonb\(ARRAY\['\*'\]::text\[\]\)/);
+  assert.match(publicPlan,/max_branches/);
+  assert.match(publication,/ALTER COLUMN publicly_available SET DEFAULT false/);
+  assert.match(pay,/publicly_available=true OR id=\$2::uuid/);
   assert.match(pay,/activeSeats/);
   assert.match(pay,/seat_count,unit_price_minor/);
   assert.match(pay,/snapshotMatches/);
   assert.match(billing,/checkoutAmountMinor/);
+  assert.match(billing,/publicly_available=true/);
   assert.match(web,/seatPriceMinor/);
   assert.match(web,/checkoutAmountMinor/);
   assert.match(landing,/150 ₽ \/ активный пользователь \/ месяц/);
