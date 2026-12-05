@@ -76,6 +76,48 @@ export class CollaborationController{
     return {ok:true,data:await this.collaboration.addComment(this.ctx(req),taskId,body)};
   }
 
+  @Get("task-members")
+  @RequirePermission("tasks.write")
+  async taskMembers(@Req() req:AuthenticatedRequest):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.taskMembers(this.ctx(req))};
+  }
+
+  @Patch("tasks/:taskId")
+  @RequirePermission("tasks.write")
+  async updateTask(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Body() body:unknown):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.updateTask(this.ctx(req),taskId,body)};
+  }
+
+  @Get("labels")
+  @RequirePermission("tasks.read")
+  async labels(@Req() req:AuthenticatedRequest):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.labels(this.ctx(req))};
+  }
+
+  @Post("labels")
+  @RequirePermission("tasks.write")
+  async createLabel(@Req() req:AuthenticatedRequest,@Body() body:{name?:string;color?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.createLabel(this.ctx(req),body)};
+  }
+
+  @Patch("tasks/:taskId/labels")
+  @RequirePermission("tasks.write")
+  async setTaskLabels(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Body() body:{labelIds?:unknown}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.setTaskLabels(this.ctx(req),taskId,body)};
+  }
+
+  @Post("tasks/:taskId/dependencies")
+  @RequirePermission("tasks.write")
+  async addDependency(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Body() body:{dependsOnTaskId?:string}):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.addDependency(this.ctx(req),taskId,body)};
+  }
+
+  @Post("tasks/:taskId/dependencies/:dependsOnTaskId/remove")
+  @RequirePermission("tasks.write")
+  async removeDependency(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string,@Param("dependsOnTaskId") dependsOnTaskId:string):Promise<ApiSuccess<unknown>>{
+    return {ok:true,data:await this.collaboration.removeDependency(this.ctx(req),taskId,dependsOnTaskId)};
+  }
+
   @Get("whiteboards")
   @RequirePermission("projects.read")
   async whiteboards(@Req() req:AuthenticatedRequest):Promise<ApiSuccess<unknown>>{
