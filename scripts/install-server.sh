@@ -43,7 +43,7 @@ install_runtime(){
   fi
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y ca-certificates curl git openssl docker.io
+  apt-get install -y ca-certificates curl git openssl gnupg unattended-upgrades docker.io
   if ! apt-get install -y docker-compose-v2; then
     apt-get install -y docker-compose-plugin || true
   fi
@@ -55,7 +55,22 @@ install_runtime(){
 }
 
 install_runtime
-for c in git openssl curl; do
+if ! need_cmd gpg; then
+  if need_cmd apt-get; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y gnupg
+  else
+    echo "[install] gpg is required for encrypted backups" >&2
+    exit 1
+  fi
+fi
+if need_cmd apt-get; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get install -y unattended-upgrades >/dev/null
+  systemctl enable --now unattended-upgrades.service >/dev/null 2>&1 || true
+fi
+for c in git openssl curl gpg; do
   if ! need_cmd "$c"; then
     echo "[install] required command missing: $c" >&2
     exit 1
@@ -125,6 +140,7 @@ COREBIZ_MFA_ENCRYPTION_KEY="${COREBIZ_MFA_ENCRYPTION_KEY:-$(random_b64 32)}"
 CHANNEL_ENCRYPTION_KEY="${CHANNEL_ENCRYPTION_KEY:-$(random_b64 48)}"
 COREBIZ_UNISENDER_WEBHOOK_AUTH="${COREBIZ_UNISENDER_WEBHOOK_AUTH:-$(random_hex 32)}"
 COREBIZ_PAYMENT_ENCRYPTION_KEY="${COREBIZ_PAYMENT_ENCRYPTION_KEY:-$(random_hex 32)}"
+COREBIZ_BACKUP_ENCRYPTION_KEY="${COREBIZ_BACKUP_ENCRYPTION_KEY:-$(random_hex 32)}"
 COREBIZ_RELEASE_TAG="$(git -C "$ROOT" rev-parse --short=12 HEAD)"
 
 cat > "$ENV_FILE" <<ENV
@@ -145,6 +161,7 @@ COREBIZ_SAAS_YOOKASSA_SECRET=$COREBIZ_SAAS_YOOKASSA_SECRET
 COREBIZ_SAAS_FISCAL_VAT_CODE=$COREBIZ_SAAS_FISCAL_VAT_CODE
 COREBIZ_SAAS_TAX_SYSTEM_CODE=$COREBIZ_SAAS_TAX_SYSTEM_CODE
 COREBIZ_PAYMENT_ENCRYPTION_KEY=$COREBIZ_PAYMENT_ENCRYPTION_KEY
+COREBIZ_BACKUP_ENCRYPTION_KEY=$COREBIZ_BACKUP_ENCRYPTION_KEY
 COREBIZ_SUPPORT_ATTACHMENTS_ENABLED=false
 COREBIZ_STORAGE_ENDPOINT=
 COREBIZ_STORAGE_BUCKET=
@@ -243,5 +260,5 @@ systemctl enable --now corebiz-backup.timer
 echo "[install] OK"
 echo "[install] URL: https://$COREBIZ_DOMAIN"
 echo "[install] secrets: $ENV_FILE (mode 600)"
-echo "[install] daily backups: /var/backups/corebiz"
+echo "[install] daily encrypted backups: /var/backups/corebiz"
 echo "[install] configure Unisender webhook auth from COREBIZ_UNISENDER_WEBHOOK_AUTH in the env file"
