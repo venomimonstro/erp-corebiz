@@ -148,6 +148,7 @@ test("SaaS checkout snapshots per-seat pricing and fiscal setup",async()=>{
   const pay=await source("apps/api/src/modules/platform/payments/commerce-payments.service.ts");
   const billing=await source("apps/api/src/modules/platform/billing/billing.service.ts");
   const web=await source("apps/web/app/app/settings/billing/page.tsx");
+  const landing=await source("apps/web/app/page.tsx");
   const env=await source("apps/api/src/infrastructure/config/env.ts");
   assert.match(migration,/billing_mode/);
   assert.match(migration,/seat_price_minor=15000/);
@@ -156,8 +157,9 @@ test("SaaS checkout snapshots per-seat pricing and fiscal setup",async()=>{
   assert.match(pay,/seat_count,unit_price_minor/);
   assert.match(pay,/snapshotMatches/);
   assert.match(billing,/checkoutAmountMinor/);
-  assert.match(web,/150/);
+  assert.match(web,/seatPriceMinor/);
   assert.match(web,/checkoutAmountMinor/);
+  assert.match(landing,/150 ₽ \/ активный пользователь \/ месяц/);
   assert.match(env,/COREBIZ_SAAS_FISCAL_ENABLED/);
   assert.match(env,/COREBIZ_SAAS_FISCAL_VAT_CODE/);
 });
