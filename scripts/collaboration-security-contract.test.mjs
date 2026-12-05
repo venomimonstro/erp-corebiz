@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+const root=resolve(import.meta.dirname,"..");
+const source=(path)=>readFile(resolve(root,path),"utf8");
+
+test("collaboration schema is tenant isolated and versioned",async()=>{
+  const migration=await source("infrastructure/postgres/269_project_collaboration_boards.sql");
+  for(const table of [
+    "project_board","project_board_column","project_board_card",
+    "task_checklist","task_checklist_item","task_comment",
+    "task_label","task_label_link","task_dependency",
+    "project_whiteboard","project_whiteboard_element"
+  ]){
+    assert.match(migration,new RegExp("CREATE TABLE "+table+"\\b"),table+" missing");
+    assert.match(migration,new RegExp("ALTER TABLE "+table+" ENABLE ROW LEVEL SECURITY"),table+" RLS missing");
+  }
+  assert.match(migration,/version integer NOT NULL DEFAULT 1/);
+  assert.match(migration,/CHECK\(kind IN \('STICKY','TEXT','RECT','ELLIPSE','ARROW','FRAME'\)\)/);
+  assert.match(migration,/GRANT SELECT,INSERT,UPDATE ON/);
+  assert.doesNotMatch(migration,/GRANT[^;]*BYPASSRLS/i);
+});
+
+test("kanban columns synchronize the canonical task state",async()=>{
+  const migration=await source("infrastructure/postgres/272_project_board_state_semantics.sql");
+  const service=await source("apps/api/src/modules/business/collaboration/collaboration.service.ts");
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS task_state/);
+  assert.match(migration,/WHEN name='Готово' THEN 'DONE'/);
+  assert.match(service,/task_state/);
+  assert.match(service,/SET state=\$3/);
+  assert.match(service,/completed_at=CASE WHEN \$3='DONE'/);
+});
+
+test("collaboration service enforces scoped authorization and concurrency",async()=>{
+  const service=await source("apps/api/src/modules/business/collaboration/collaboration.service.ts");
+  assert.match(service,/AuthorizationService/);
+  assert.match(service,/resolveScope\(context,permission\)/);
+  assert.match(service,/membershipIdsForScope\(context,scope\)/);
+  assert.match(service,/responsible_membership_id=ANY/);
+  assert.match(service,/wip_limit/);
+  assert.match(service,/version=version\+1/);
+  assert.match(service,/Карточка уже была изменена другим пользователем/);
+  assert.match(service,/Лимит 5000 элементов на доске/);
+  assert.match(service,/Недопустимое поле элемента/);
+  assert.match(service,/\["text","fill","stroke"\]/);
+  assert.match(service,/JSON\.stringify\(record\)/);
+  assert.match(service,/encoded\.length>20000/);
+});
+
+test("collaboration routes remain permission protected",async()=>{
+  const controller=await source("apps/api/src/modules/business/collaboration/collaboration.controller.ts");
+  assert.match(controller,/@Controller\("collaboration"\)/);
+  assert.match(controller,/@RequirePermission\("tasks\.read"\)/);
+  assert.match(controller,/@RequirePermission\("tasks\.write"\)/);
+  assert.match(controller,/@RequirePermission\("projects\.read"\)/);
+  assert.match(controller,/@RequirePermission\("projects\.write"\)/);
+  assert.doesNotMatch(controller,/@Public\(\)/);
+});
+
+test("client exposes task boards and brainstorming whiteboards",async()=>{
+  const taskBoard=await source("apps/web/app/app/boards/page.tsx");
+  const whiteboard=await source("apps/web/app/app/whiteboards/page.tsx");
+  const sidebar=await source("apps/web/components/app-sidebar.tsx");
+  assert.match(taskBoard,/collaboration\/task-boards/);
+  assert.match(taskBoard,/draggable/);
+  assert.match(taskBoard,/checklist/);
+  assert.match(taskBoard,/comments/);
+  assert.match(whiteboard,/collaboration\/whiteboards/);
+  assert.match(whiteboard,/STICKY/);
+  assert.match(whiteboard,/ARROW/);
+  assert.match(whiteboard,/FRAME/);
+  assert.match(whiteboard,/setInterval/);
+  assert.match(sidebar,/\/app\/boards/);
+  assert.match(sidebar,/\/app\/whiteboards/);
+});
+
+test("production deployment separates schema owner from runtime and hides data services",async()=>{
+  const compose=await source("infrastructure/docker-compose.production.yml");
+  const dockerfile=await source("Dockerfile");
+  assert.match(compose,/DATABASE_URL: postgresql:\/\/corebiz_app:/);
+  assert.match(compose,/MIGRATION_DATABASE_URL: postgresql:\/\/corebiz_owner:/);
+  assert.match(compose,/backend:\n\s+internal: true/);
+  const postgresBlock=compose.slice(compose.indexOf("  postgres:"),compose.indexOf("\n  redis:"));
+  const redisBlock=compose.slice(compose.indexOf("  redis:"),compose.indexOf("\n  migrate:"));
+  assert.doesNotMatch(postgresBlock,/\n\s+ports:/);
+  assert.doesNotMatch(redisBlock,/\n\s+ports:/);
+  assert.match(compose,/no-new-privileges:true/);
+  assert.match(compose,/NEXT_PUBLIC_APP_HOST: \$\{COREBIZ_DOMAIN\}/);
+  assert.match(dockerfile,/USER corebiz/);
+});
+
+test("server installer fails closed around database security and health",async()=>{
+  const installer=await source("scripts/install-server.sh");
+  assert.match(installer,/NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS/);
+  assert.match(installer,/security_tenant_rls_gate\.sql/);
+  assert.match(installer,/security_runtime_function_gate\.sql/);
+  assert.match(installer,/security_tenant_operability_gate\.sql/);
+  assert.match(installer,/https:\/\/\$COREBIZ_DOMAIN\/api\/v1\/health\/ready/);
+  assert.match(installer,/corebiz-backup\.timer/);
+  assert.match(installer,/chmod 600 "\$ENV_FILE"/);
+});
+
+test("browser mutation and web response hardening remain enabled",async()=>{
+  const origin=await source("apps/api/src/modules/platform/auth/browser-origin.guard.ts");
+  const next=await source("apps/web/next.config.ts");
+  assert.match(origin,/sec-fetch-site/);
+  assert.match(origin,/same-origin/);
+  assert.match(origin,/origin !== env\.webOrigin/);
+  assert.match(next,/poweredByHeader: false/);
+  assert.match(next,/Content-Security-Policy/);
+  assert.match(next,/frame-ancestors 'none'/);
+  assert.match(next,/X-Content-Type-Options/);
+});
