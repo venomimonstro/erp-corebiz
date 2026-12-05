@@ -42,7 +42,15 @@ export class BillingService {
                 billing_mode,seat_price_minor::text,min_seats
          FROM billing_plan
          WHERE status='ACTIVE'
-         ORDER BY sort_order,monthly_price_minor`
+           AND (
+             publicly_available=true
+             OR id=(
+               SELECT plan_id FROM tenant_subscription
+               WHERE tenant_id=$1
+             )
+           )
+         ORDER BY publicly_available DESC,sort_order,monthly_price_minor`,
+        [context.tenantId]
       );
 
       const seatResult=await client.query<{count:number}>(
@@ -272,7 +280,9 @@ export class BillingService {
       }>(
         `SELECT id, code, monthly_price_minor::text
          FROM billing_plan
-         WHERE code = $1 AND status = 'ACTIVE'`,
+         WHERE code = $1
+           AND status = 'ACTIVE'
+           AND publicly_available = true`,
         [code]
       );
 
@@ -346,7 +356,7 @@ export class BillingService {
       }
       if (BigInt(row.monthly_price_minor) > 0n) {
         throw new ConflictException(
-          "Активация платного тарифа недоступна: приём и подтверждение оплаты пока не подключены"
+          "Платный тариф активируется только после подтверждённой оплаты"
         );
       }
 
