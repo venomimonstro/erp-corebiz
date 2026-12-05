@@ -92,7 +92,7 @@ export default function InvitationPage(){
               onChange={e=>setEmail(e.target.value)} autoComplete="email"/>
           </label>
           <label>Пароль нового сотрудника
-            <input type="password" minLength={10} required value={password}
+            <input type="password" minLength={12} required value={password}
               onChange={e=>setPassword(e.target.value)} autoComplete="new-password"/>
           </label>
           <button type="submit" disabled={busy||!token}>
