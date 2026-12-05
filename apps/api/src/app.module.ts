@@ -14,6 +14,7 @@ import { OwnerAssistantModule } from "./modules/business/assistant/owner-assista
 import { CatalogModule } from "./modules/business/catalog/catalog.module";
 import { ChannelsModule } from "./modules/business/channels/channels.module";
 import { CrmModule } from "./modules/business/crm/crm.module";
+import { CollaborationModule } from "./modules/business/collaboration/collaboration.module";
 import { DashboardModule } from "./modules/business/dashboard/dashboard.module";
 import { DanceStudioModule } from "./modules/business/dance-studio/dance-studio.module";
 import { FinanceModule } from "./modules/business/finance/finance.module";
@@ -74,6 +75,7 @@ import { TenantsModule } from "./modules/platform/tenants/tenants.module";
     OwnerAssistantModule,
     PartyModule,
     CrmModule,
+    CollaborationModule,
     DashboardModule,
     DanceStudioModule,
     TasksModule,
