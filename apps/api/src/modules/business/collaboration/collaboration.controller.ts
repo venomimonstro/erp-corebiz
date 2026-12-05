@@ -47,6 +47,20 @@ export class CollaborationController{
     return {ok:true,data:await this.collaboration.moveBoardTask(this.ctx(req),boardId,taskId,body)};
   }
 
+  @Get("tasks/:taskId/board-location")
+  @RequirePermission("tasks.read")
+  async taskBoardLocation(
+    @Req() req:AuthenticatedRequest,
+    @Param("taskId") taskId:string
+  ):Promise<ApiSuccess<unknown>>{
+    return {
+      ok:true,
+      data:await this.collaboration.taskBoardLocation(
+        this.ctx(req),taskId
+      )
+    };
+  }
+
   @Get("tasks/:taskId")
   @RequirePermission("tasks.read")
   async task(@Req() req:AuthenticatedRequest,@Param("taskId") taskId:string):Promise<ApiSuccess<unknown>>{
