@@ -1,0 +1,180 @@
+name: corebiz
+
+x-app-environment: &app-environment
+  NODE_ENV: production
+  API_PORT: "4000"
+  DATABASE_URL: postgresql://corebiz_app:${COREBIZ_APP_DB_PASSWORD}@postgres:5432/corebiz
+  REDIS_URL: redis://:${COREBIZ_REDIS_PASSWORD}@redis:6379/0
+  WEB_ORIGIN: https://${COREBIZ_DOMAIN}
+  COREBIZ_TRUSTED_PROXIES: loopback,linklocal,uniquelocal
+  SESSION_SECRET: ${SESSION_SECRET}
+  COREBIZ_MFA_ENCRYPTION_KEY: ${COREBIZ_MFA_ENCRYPTION_KEY}
+  COREBIZ_UNISENDER_GO_KEY: ${COREBIZ_UNISENDER_GO_KEY}
+  COREBIZ_EMAIL_SENDER: ${COREBIZ_EMAIL_SENDER}
+  COREBIZ_UNISENDER_WEBHOOK_AUTH: ${COREBIZ_UNISENDER_WEBHOOK_AUTH}
+  COREBIZ_SAAS_BILLING_ENABLED: "true"
+  COREBIZ_SAAS_YOOKASSA_SHOP_ID: ${COREBIZ_SAAS_YOOKASSA_SHOP_ID}
+  COREBIZ_SAAS_YOOKASSA_SECRET: ${COREBIZ_SAAS_YOOKASSA_SECRET}
+  COREBIZ_PAYMENT_RETURN_ORIGIN: https://${COREBIZ_DOMAIN}
+  COREBIZ_PAYMENT_ENCRYPTION_KEY: ${COREBIZ_PAYMENT_ENCRYPTION_KEY}
+  COREBIZ_PAYMENT_RECONCILE_ENABLED: "true"
+  COREBIZ_PAYMENT_RECONCILE_INTERVAL_MS: "60000"
+  CHANNEL_ENCRYPTION_KEY: ${CHANNEL_ENCRYPTION_KEY}
+  COREBIZ_SUPPORT_ATTACHMENTS_ENABLED: ${COREBIZ_SUPPORT_ATTACHMENTS_ENABLED:-false}
+  COREBIZ_STORAGE_ENDPOINT: ${COREBIZ_STORAGE_ENDPOINT:-}
+  COREBIZ_STORAGE_BUCKET: ${COREBIZ_STORAGE_BUCKET:-}
+  COREBIZ_STORAGE_REGION: ${COREBIZ_STORAGE_REGION:-us-east-1}
+  COREBIZ_STORAGE_ACCESS_KEY: ${COREBIZ_STORAGE_ACCESS_KEY:-}
+  COREBIZ_STORAGE_SECRET_KEY: ${COREBIZ_STORAGE_SECRET_KEY:-}
+  COREBIZ_FILE_SCAN_URL: ${COREBIZ_FILE_SCAN_URL:-}
+  COREBIZ_FILE_SCAN_TOKEN: ${COREBIZ_FILE_SCAN_TOKEN:-}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: corebiz
+      POSTGRES_USER: corebiz_owner
+      POSTGRES_PASSWORD: ${COREBIZ_DB_OWNER_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U corebiz_owner -d corebiz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${COREBIZ_REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$COREBIZ_REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    environment:
+      COREBIZ_REDIS_PASSWORD: ${COREBIZ_REDIS_PASSWORD}
+    networks:
+      - backend
+
+  migrate:
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      <<: *app-environment
+      MIGRATION_DATABASE_URL: postgresql://corebiz_owner:${COREBIZ_DB_OWNER_PASSWORD}@postgres:5432/corebiz
+    command: ["node", "apps/api/dist/infrastructure/database/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend
+
+  api:
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *app-environment
+    command: ["node", "apps/api/dist/main.js"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+
+  worker:
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *app-environment
+    command: ["node", "apps/worker/dist/main.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    networks:
+      - backend
+
+  web:
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      COREBIZ_APP_HOST: ${COREBIZ_DOMAIN}
+      NEXT_PUBLIC_API_URL: /api/v1
+      COREBIZ_API_PROXY_ORIGIN: http://api:4000
+      API_INTERNAL_URL: http://api:4000/api/v1
+    command: ["pnpm", "--dir", "apps/web", "start", "--hostname", "0.0.0.0", "--port", "3000"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "fetch('http://127.0.0.1:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - backend
+      - edge
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      COREBIZ_DOMAIN: ${COREBIZ_DOMAIN}
+      COREBIZ_TLS_EMAIL: ${COREBIZ_TLS_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - edge
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  backend:
+    internal: true
+  edge:
