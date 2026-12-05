@@ -29,6 +29,20 @@ x-app-environment: &app-environment
   COREBIZ_FILE_SCAN_URL: ${COREBIZ_FILE_SCAN_URL:-}
   COREBIZ_FILE_SCAN_TOKEN: ${COREBIZ_FILE_SCAN_TOKEN:-}
 
+x-app-hardening: &app-hardening
+  init: true
+  cap_drop:
+    - ALL
+  pids_limit: 256
+  stop_grace_period: 30s
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -44,6 +58,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     networks:
       - backend
 
@@ -58,6 +77,8 @@ services:
       - everysec
       - --requirepass
       - ${COREBIZ_REDIS_PASSWORD}
+    environment:
+      COREBIZ_REDIS_PASSWORD: ${COREBIZ_REDIS_PASSWORD}
     volumes:
       - redis_data:/data
     healthcheck:
@@ -65,37 +86,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-    environment:
-      COREBIZ_REDIS_PASSWORD: ${COREBIZ_REDIS_PASSWORD}
-    networks:
-      - backend
-
-    init: true
-    cap_drop:
-      - ALL
-    pids_limit: 256
-    stop_grace_period: 30s
     logging:
       driver: json-file
       options:
         max-size: "20m"
         max-file: "5"
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=64m
+    networks:
+      - backend
+
   migrate:
+    <<: *app-hardening
     image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
     build:
       context: ..
       dockerfile: Dockerfile
     restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     environment:
       <<: *app-environment
       MIGRATION_DATABASE_URL: postgresql://corebiz_owner:${COREBIZ_DB_OWNER_PASSWORD}@postgres:5432/corebiz
     working_dir: /app/apps/api
     command: ["node", "dist/infrastructure/database/migrate.js"]
-    security_opt:
-      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -104,27 +117,16 @@ services:
     networks:
       - backend
 
-    init: true
-    cap_drop:
-      - ALL
-    pids_limit: 256
-    stop_grace_period: 30s
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "5"
+  api:
+    <<: *app-hardening
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    restart: unless-stopped
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
-  api:
-    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
-    restart: unless-stopped
     environment:
       <<: *app-environment
     command: ["node", "apps/api/dist/main.js"]
-    security_opt:
-      - no-new-privileges:true
     healthcheck:
       test:
         - CMD-SHELL
@@ -139,27 +141,16 @@ services:
     networks:
       - backend
 
-    init: true
-    cap_drop:
-      - ALL
-    pids_limit: 256
-    stop_grace_period: 30s
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "5"
+  worker:
+    <<: *app-hardening
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    restart: unless-stopped
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
-  worker:
-    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
-    restart: unless-stopped
     environment:
       <<: *app-environment
     command: ["node", "apps/worker/dist/main.js"]
-    security_opt:
-      - no-new-privileges:true
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -168,23 +159,14 @@ services:
     networks:
       - backend
 
-    init: true
-    cap_drop:
-      - ALL
-    pids_limit: 256
-    stop_grace_period: 30s
-    logging:
-      driver: json-file
-      options:
-        max-size: "20m"
-        max-file: "5"
+  web:
+    <<: *app-hardening
+    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
+    restart: unless-stopped
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
       - /app/apps/web/.next/cache:rw,nosuid,size=256m
-  web:
-    image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
-    restart: unless-stopped
     environment:
       NODE_ENV: production
       PORT: "3000"
@@ -193,9 +175,15 @@ services:
       NEXT_PUBLIC_API_URL: /api/v1
       COREBIZ_API_PROXY_ORIGIN: http://api:4000
       API_INTERNAL_URL: http://api:4000/api/v1
-    command: ["pnpm", "--dir", "apps/web", "start", "--hostname", "0.0.0.0", "--port", "3000"]
-    security_opt:
-      - no-new-privileges:true
+    command:
+      - pnpm
+      - --dir
+      - apps/web
+      - start
+      - --hostname
+      - 0.0.0.0
+      - --port
+      - "3000"
     healthcheck:
       test:
         - CMD-SHELL
@@ -227,6 +215,11 @@ services:
     depends_on:
       web:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     networks:
       - edge
 
