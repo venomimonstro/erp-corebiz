@@ -13,7 +13,11 @@ type BoardElement={
   rotation:number;z_index:number;payload:{text?:string;fill?:string;stroke?:string};
   version:number;updated_at:string;
 };
-type Board={id:string;name:string;project_id:string|null;viewport:any;version:number;elements:BoardElement[]};
+type Board={
+  id:string;name:string;project_id:string|null;viewport:any;version:number;
+  syncCursor:string;elements:BoardElement[]
+};
+type BoardChange=BoardElement&{status:"ACTIVE"|"ARCHIVED"};
 
 const toolTitle:Record<ElementKind,string>={
   STICKY:"Стикер",TEXT:"Текст",RECT:"Прямоугольник",ELLIPSE:"Эллипс",ARROW:"Стрелка",FRAME:"Фрейм"
@@ -40,6 +44,7 @@ export default function WhiteboardsPage(){
   const [newBoardName,setNewBoardName]=useState("Брейншторм");
   const [projectId,setProjectId]=useState(requestedProject);
   const dragging=useRef<{id:string;offsetX:number;offsetY:number}|null>(null);
+  const syncCursor=useRef("");
   const canvasRef=useRef<HTMLDivElement|null>(null);
 
   const loadLists=useCallback(async()=>{
@@ -59,8 +64,10 @@ export default function WhiteboardsPage(){
   },[selectedId,requestedProject]);
 
   const loadBoard=useCallback(async(id:string)=>{
-    if(!id){setBoard(null);return;}
-    setBoard(await apiRequest<Board>("/collaboration/whiteboards/"+id));
+    if(!id){setBoard(null);syncCursor.current="";return;}
+    const next=await apiRequest<Board>("/collaboration/whiteboards/"+id);
+    syncCursor.current=next.syncCursor;
+    setBoard(next);
   },[]);
 
   useEffect(()=>{void loadLists().catch(c=>setError(c instanceof Error?c.message:"Ошибка загрузки"));},[loadLists]);
@@ -68,10 +75,43 @@ export default function WhiteboardsPage(){
 
   useEffect(()=>{
     if(!selectedId)return;
-    const timer=window.setInterval(()=>{
-      if(!dragging.current)void loadBoard(selectedId).catch(()=>{});
-    },8000);
-    return()=>window.clearInterval(timer);
+    let stopped=false;
+    const sync=async()=>{
+      if(stopped||dragging.current||!syncCursor.current)return;
+      try{
+        const result=await apiRequest<{
+          elements:BoardChange[];cursor:string;hasMore:boolean
+        }>(
+          "/collaboration/whiteboards/"+selectedId+
+          "/changes?since="+encodeURIComponent(syncCursor.current)
+        );
+        if(stopped)return;
+        setBoard(current=>{
+          if(!current||current.id!==selectedId)return current;
+          const map=new Map(current.elements.map(item=>[item.id,item]));
+          for(const change of result.elements){
+            if(change.status==="ARCHIVED"){
+              map.delete(change.id);
+              continue;
+            }
+            const {status:_,...active}=change;
+            void _;
+            map.set(change.id,active);
+          }
+          return {
+            ...current,
+            elements:Array.from(map.values()).sort(
+              (a,b)=>a.z_index-b.z_index||a.id.localeCompare(b.id)
+            )
+          };
+        });
+        syncCursor.current=result.cursor;
+      }catch{
+        if(!stopped)void loadBoard(selectedId).catch(()=>{});
+      }
+    };
+    const timer=window.setInterval(()=>{void sync();},2500);
+    return()=>{stopped=true;window.clearInterval(timer);};
   },[selectedId,loadBoard]);
 
   async function createBoard(){
@@ -237,7 +277,7 @@ export default function WhiteboardsPage(){
               </div>
             </div>
             <div className="whiteboard-hint">
-              Перетаскивайте элементы мышью. Двойной клик меняет текст. Доска обновляется у участников автоматически каждые 8 секунд; конфликтующая запись не перезаписывает чужую версию.
+              Перетаскивайте элементы мышью. Двойной клик меняет текст. Изменения других участников синхронизируются инкрементально примерно каждые 2,5 секунды; конфликтующая запись не перезаписывает чужую версию.
             </div>
           </>:<div className="empty-state">Создайте первую доску идей слева.</div>}
         </section>
