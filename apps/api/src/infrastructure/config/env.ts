@@ -89,6 +89,21 @@ function validateProductionSecurity(webOrigin:string):void{
     if(!/^[0-9a-f]{64}$/i.test(encryptionKey)){
       throw new Error("ENV_COREBIZ_PAYMENT_ENCRYPTION_KEY_INVALID");
     }
+
+    if(required("COREBIZ_SAAS_FISCAL_ENABLED")!=="true"){
+      throw new Error("ENV_COREBIZ_SAAS_FISCAL_ENABLED_REQUIRED");
+    }
+    const vat=Number(required("COREBIZ_SAAS_FISCAL_VAT_CODE"));
+    if(!Number.isInteger(vat)||vat<1||vat>12){
+      throw new Error("ENV_COREBIZ_SAAS_FISCAL_VAT_CODE_INVALID");
+    }
+    const taxRaw=process.env.COREBIZ_SAAS_TAX_SYSTEM_CODE?.trim();
+    if(taxRaw){
+      const tax=Number(taxRaw);
+      if(!Number.isInteger(tax)||tax<1||tax>6){
+        throw new Error("ENV_COREBIZ_SAAS_TAX_SYSTEM_CODE_INVALID");
+      }
+    }
   }
 }
 
