@@ -5,6 +5,7 @@ DO $$
 DECLARE
   v_missing_rls text;
   v_missing_policy text;
+  v_missing_force text;
   v_runtime record;
   v_owned text;
   v_missing_runtime_grants text;
@@ -45,6 +46,22 @@ BEGIN
 
   IF v_missing_policy IS NOT NULL THEN
     RAISE EXCEPTION 'Tenant tables without RLS policy: %', v_missing_policy;
+  END IF;
+
+  SELECT string_agg(format('%I.%I',n.nspname,c.relname), ', ' ORDER BY c.relname)
+  INTO v_missing_force
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+  JOIN pg_catalog.pg_attribute a
+    ON a.attrelid=c.oid
+   AND a.attname='tenant_id'
+   AND NOT a.attisdropped
+  WHERE n.nspname='public'
+    AND c.relkind IN ('r','p')
+    AND NOT c.relforcerowsecurity;
+
+  IF v_missing_force IS NOT NULL THEN
+    RAISE EXCEPTION 'Tenant tables without FORCE RLS: %', v_missing_force;
   END IF;
 
   SELECT
