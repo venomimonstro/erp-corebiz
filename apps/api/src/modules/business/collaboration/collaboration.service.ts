@@ -338,7 +338,29 @@ export class CollaborationService {
          ORDER BY cm.created_at,cm.id LIMIT 500`,
         [context.tenantId,taskId]
       );
-      return {...task.rows[0],checklists:checklists.rows,comments:comments.rows};
+      const labels=await client.query(
+        `SELECT l.id,l.name,l.color
+         FROM task_label_link ll
+         JOIN task_label l ON l.tenant_id=ll.tenant_id AND l.id=ll.label_id
+         WHERE ll.tenant_id=$1 AND ll.task_id=$2 AND l.status='ACTIVE'
+         ORDER BY l.name,l.id`,
+        [context.tenantId,taskId]
+      );
+      const dependencies=await client.query(
+        `SELECT d.depends_on_task_id AS id,t.title,t.state,t.priority,t.due_at
+         FROM task_dependency d
+         JOIN task t ON t.tenant_id=d.tenant_id AND t.id=d.depends_on_task_id
+         WHERE d.tenant_id=$1 AND d.task_id=$2
+         ORDER BY t.state,t.due_at NULLS LAST,t.title`,
+        [context.tenantId,taskId]
+      );
+      return {
+        ...task.rows[0],
+        checklists:checklists.rows,
+        comments:comments.rows,
+        labels:labels.rows,
+        dependencies:dependencies.rows
+      };
     });
   }
 
@@ -429,6 +451,250 @@ export class CollaborationService {
         [context.tenantId,taskId,context.membershipId,body]
       );
       return row.rows[0]!;
+    });
+  }
+
+  async taskMembers(context:TenantContext){
+    const ids=await this.scopeIds(context,"tasks.write");
+    return this.database.withTenantTransaction(context,async client=>{
+      const values:unknown[]=[context.tenantId];
+      let scopeSql="";
+      if(ids){
+        values.push(ids);
+        scopeSql="AND m.id=ANY($2::uuid[])";
+      }
+      const rows=await client.query(
+        `SELECT m.id AS membership_id,u.email,m.is_owner
+         FROM tenant_membership m
+         JOIN app_user u ON u.id=m.user_id
+         WHERE m.tenant_id=$1 AND m.status='ACTIVE'
+           ${scopeSql}
+         ORDER BY m.is_owner DESC,u.email
+         LIMIT 500`,
+        values
+      );
+      return rows.rows;
+    });
+  }
+
+  async updateTask(context:TenantContext,taskId:string,input:unknown){
+    this.id(taskId);
+    if(!input||typeof input!=="object"||Array.isArray(input))
+      throw new BadRequestException("Некорректные данные задачи");
+    const body=input as Record<string,unknown>;
+    const ids=await this.scopeIds(context,"tasks.write");
+    const version=Number(body.version);
+    if(!Number.isSafeInteger(version)||version<1)
+      throw new BadRequestException("Некорректная версия задачи");
+
+    return this.database.withTenantTransaction(context,async client=>{
+      const current=await client.query<{
+        title:string;priority:string;due_at:Date|null;start_at:Date|null;
+        estimate_minutes:number|null;description:string|null;
+        responsible_membership_id:string;version:number;
+      }>(
+        `SELECT title,priority,due_at,start_at,estimate_minutes,description,
+                responsible_membership_id,version
+         FROM task
+         WHERE tenant_id=$1 AND id=$2
+           AND ($3::uuid[] IS NULL OR responsible_membership_id=ANY($3::uuid[]))
+         FOR UPDATE`,
+        [context.tenantId,taskId,ids]
+      );
+      const row=current.rows[0];
+      if(!row)throw new NotFoundException("Задача не найдена");
+      if(row.version!==version)throw new ConflictException("Задача уже изменена другим пользователем");
+
+      const title=body.title===undefined?row.title:
+        (typeof body.title==="string"?body.title.trim():"");
+      if(title.length<2||title.length>240)
+        throw new BadRequestException("Название задачи: от 2 до 240 символов");
+
+      const priority=body.priority===undefined?row.priority:String(body.priority);
+      if(!["LOW","NORMAL","HIGH","URGENT"].includes(priority))
+        throw new BadRequestException("Некорректный приоритет");
+
+      let dueAt:Date|null=row.due_at;
+      if(body.dueAt===null||body.dueAt==="")dueAt=null;
+      else if(body.dueAt!==undefined){
+        if(typeof body.dueAt!=="string")throw new BadRequestException("Некорректный срок");
+        dueAt=new Date(body.dueAt);
+        if(Number.isNaN(dueAt.getTime()))throw new BadRequestException("Некорректный срок");
+      }
+
+      let startAt:Date|null=row.start_at;
+      if(body.startAt===null||body.startAt==="")startAt=null;
+      else if(body.startAt!==undefined){
+        if(typeof body.startAt!=="string")throw new BadRequestException("Некорректная дата начала");
+        startAt=new Date(body.startAt);
+        if(Number.isNaN(startAt.getTime()))throw new BadRequestException("Некорректная дата начала");
+      }
+      if(startAt&&dueAt&&startAt.getTime()>dueAt.getTime())
+        throw new BadRequestException("Дата начала позже срока");
+
+      let estimateMinutes:number|null=row.estimate_minutes;
+      if(body.estimateMinutes===null||body.estimateMinutes==="")estimateMinutes=null;
+      else if(body.estimateMinutes!==undefined){
+        const estimate=Number(body.estimateMinutes);
+        if(!Number.isSafeInteger(estimate)||estimate<1||estimate>100000)
+          throw new BadRequestException("Некорректная оценка времени");
+        estimateMinutes=estimate;
+      }
+
+      const description=body.description===undefined?row.description:
+        body.description===null?null:
+        typeof body.description==="string"?body.description.trim().slice(0,10000):
+        (()=>{throw new BadRequestException("Некорректное описание");})();
+      if(typeof body.description==="string"&&body.description.length>10000)
+        throw new BadRequestException("Описание слишком большое");
+
+      let responsible=row.responsible_membership_id;
+      if(body.responsibleMembershipId!==undefined){
+        this.id(body.responsibleMembershipId);
+        responsible=body.responsibleMembershipId;
+      }
+      if(ids&&!ids.includes(responsible))
+        throw new NotFoundException("Исполнитель недоступен");
+      const member=await client.query(
+        `SELECT 1 FROM tenant_membership
+         WHERE tenant_id=$1 AND id=$2 AND status='ACTIVE'`,
+        [context.tenantId,responsible]
+      );
+      if(!member.rowCount)throw new NotFoundException("Исполнитель не найден");
+
+      const updated=await client.query<{version:number}>(
+        `UPDATE task SET title=$3,priority=$4,due_at=$5,start_at=$6,
+           estimate_minutes=$7,description=$8,responsible_membership_id=$9,
+           version=version+1,updated_at=now()
+         WHERE tenant_id=$1 AND id=$2 AND version=$10
+         RETURNING version`,
+        [context.tenantId,taskId,title,priority,dueAt,startAt,estimateMinutes,
+          description,responsible,version]
+      );
+      if(!updated.rows[0])throw new ConflictException("Задача уже изменена другим пользователем");
+      await this.audit(client,context,"task.updated","task",taskId);
+      return updated.rows[0];
+    });
+  }
+
+  async labels(context:TenantContext){
+    await this.scopeIds(context,"tasks.read");
+    return this.database.withTenantTransaction(context,async client=>
+      (await client.query(
+        `SELECT id,name,color FROM task_label
+         WHERE tenant_id=$1 AND status='ACTIVE'
+         ORDER BY name LIMIT 200`,
+        [context.tenantId]
+      )).rows
+    );
+  }
+
+  async createLabel(context:TenantContext,input:{name?:string;color?:string}){
+    await this.scopeIds(context,"tasks.write");
+    const name=(input?.name??"").trim();
+    const color=(input?.color??"").trim();
+    if(name.length<1||name.length>80)
+      throw new BadRequestException("Некорректное название метки");
+    if(!/^#[0-9a-f]{6}$/i.test(color))
+      throw new BadRequestException("Цвет метки должен быть HEX #RRGGBB");
+    return this.database.withTenantTransaction(context,async client=>{
+      try{
+        const row=await client.query<{id:string}>(
+          `INSERT INTO task_label(tenant_id,name,color)
+           VALUES($1,$2,$3) RETURNING id`,
+          [context.tenantId,name,color]
+        );
+        return row.rows[0]!;
+      }catch(error){
+        if(this.uniqueViolation(error))throw new ConflictException("Такая метка уже существует");
+        throw error;
+      }
+    });
+  }
+
+  async setTaskLabels(context:TenantContext,taskId:string,input:{labelIds?:unknown}){
+    this.id(taskId);
+    const ids=await this.scopeIds(context,"tasks.write");
+    if(!Array.isArray(input?.labelIds)||input.labelIds.length>20)
+      throw new BadRequestException("Некорректный список меток");
+    const labelIds=[...new Set(input.labelIds.map(String))];
+    if(labelIds.some(id=>!isUuid(id)))
+      throw new BadRequestException("Некорректная метка");
+
+    return this.database.withTenantTransaction(context,async client=>{
+      await this.assertTaskAccess(client,context.tenantId,taskId,ids);
+      if(labelIds.length){
+        const valid=await client.query<{id:string}>(
+          `SELECT id FROM task_label
+           WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND status='ACTIVE'`,
+          [context.tenantId,labelIds]
+        );
+        if(valid.rowCount!==labelIds.length)
+          throw new NotFoundException("Одна или несколько меток недоступны");
+      }
+      await client.query(
+        "DELETE FROM task_label_link WHERE tenant_id=$1 AND task_id=$2",
+        [context.tenantId,taskId]
+      );
+      for(const labelId of labelIds){
+        await client.query(
+          `INSERT INTO task_label_link(tenant_id,task_id,label_id)
+           VALUES($1,$2,$3)`,
+          [context.tenantId,taskId,labelId]
+        );
+      }
+      await this.audit(client,context,"task.labels_updated","task",taskId);
+      return {labels:labelIds.length};
+    });
+  }
+
+  async addDependency(context:TenantContext,taskId:string,input:{dependsOnTaskId?:string}){
+    this.id(taskId);this.id(input?.dependsOnTaskId);
+    const dependsOnTaskId=input.dependsOnTaskId;
+    if(taskId===dependsOnTaskId)throw new BadRequestException("Задача не может зависеть от самой себя");
+    const ids=await this.scopeIds(context,"tasks.write");
+
+    return this.database.withTenantTransaction(context,async client=>{
+      await this.assertTaskAccess(client,context.tenantId,taskId,ids);
+      await this.assertTaskAccess(client,context.tenantId,dependsOnTaskId,ids);
+
+      const cycle=await client.query(
+        `WITH RECURSIVE deps(id) AS (
+           SELECT depends_on_task_id FROM task_dependency
+           WHERE tenant_id=$1 AND task_id=$2
+           UNION
+           SELECT d.depends_on_task_id
+           FROM task_dependency d
+           JOIN deps ON deps.id=d.task_id
+           WHERE d.tenant_id=$1
+         )
+         SELECT 1 FROM deps WHERE id=$3 LIMIT 1`,
+        [context.tenantId,dependsOnTaskId,taskId]
+      );
+      if(cycle.rowCount)throw new ConflictException("Зависимость создаёт цикл");
+
+      await client.query(
+        `INSERT INTO task_dependency(tenant_id,task_id,depends_on_task_id)
+         VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,
+        [context.tenantId,taskId,dependsOnTaskId]
+      );
+      await this.audit(client,context,"task.dependency_added","task",taskId);
+      return {added:true};
+    });
+  }
+
+  async removeDependency(context:TenantContext,taskId:string,dependsOnTaskId:string){
+    this.id(taskId);this.id(dependsOnTaskId);
+    const ids=await this.scopeIds(context,"tasks.write");
+    return this.database.withTenantTransaction(context,async client=>{
+      await this.assertTaskAccess(client,context.tenantId,taskId,ids);
+      await client.query(
+        `DELETE FROM task_dependency
+         WHERE tenant_id=$1 AND task_id=$2 AND depends_on_task_id=$3`,
+        [context.tenantId,taskId,dependsOnTaskId]
+      );
+      await this.audit(client,context,"task.dependency_removed","task",taskId);
+      return {removed:true};
     });
   }
 
