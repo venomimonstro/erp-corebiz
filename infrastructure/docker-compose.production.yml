@@ -70,6 +70,19 @@ services:
     networks:
       - backend
 
+    init: true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
   migrate:
     image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
     build:
@@ -91,6 +104,19 @@ services:
     networks:
       - backend
 
+    init: true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
   api:
     image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
     restart: unless-stopped
@@ -113,6 +139,19 @@ services:
     networks:
       - backend
 
+    init: true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
   worker:
     image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
     restart: unless-stopped
@@ -129,6 +168,20 @@ services:
     networks:
       - backend
 
+    init: true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /app/apps/web/.next/cache:rw,nosuid,size=256m
   web:
     image: corebiz-app:${COREBIZ_RELEASE_TAG:-latest}
     restart: unless-stopped
