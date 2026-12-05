@@ -4808,3 +4808,30 @@ button, .primary, .secondary { font: inherit; }
   .public-final-cta { padding-top:80px; padding-bottom:80px; }
   .public-footer { margin:0 18px; padding-left:0; padding-right:0; flex-direction:column; align-items:flex-start; gap:10px; }
 }
+
+
+/* Full task editor */
+.task-editor { display:grid; gap:13px; padding:18px 0 4px; }
+.task-editor > label,.task-editor-grid label { display:grid; gap:6px; }
+.task-editor label > span { color:#777c83; font-size:10px; }
+.task-editor input,.task-editor select,.task-editor textarea,
+.dependency-add select { width:100%; border:1px solid #dfe2e6; border-radius:9px; padding:9px 10px; background:#fff; color:#24272b; font:inherit; }
+.task-editor textarea { min-height:110px; resize:vertical; line-height:1.5; }
+.task-editor input:disabled,.task-editor select:disabled,.task-editor textarea:disabled { background:#f6f7f8; color:#73787f; }
+.task-editor-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.task-label-picker { display:flex; flex-wrap:wrap; gap:6px; }
+.task-label { display:inline-flex; align-items:center; gap:6px; padding:7px 9px; border-radius:999px; background:#fff; color:#555a61; border:1px solid #dfe2e6; font-size:10px; }
+.task-label > span { width:9px; height:9px; border-radius:50%; }
+.task-label.active { border-color:#17191c; box-shadow:inset 0 0 0 1px #17191c; }
+.task-label:disabled { opacity:.7; }
+.dependency-list { display:grid; gap:6px; }
+.dependency-list article { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid #e7e9ec; border-radius:10px; padding:9px 10px; }
+.dependency-list article > div { display:flex; align-items:center; gap:8px; min-width:0; }
+.dependency-list article strong { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dependency-list article button { width:28px; height:28px; padding:0; }
+.dependency-add { display:grid; grid-template-columns:1fr auto; gap:7px; margin-top:8px; }
+.dependency-add button { padding:8px 10px; font-size:10px; }
+
+@media (max-width: 620px) {
+  .task-editor-grid,.dependency-add { grid-template-columns:1fr; }
+}
