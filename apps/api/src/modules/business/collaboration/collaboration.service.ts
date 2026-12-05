@@ -313,6 +313,34 @@ export class CollaborationService {
     });
   }
 
+  async taskBoardLocation(context:TenantContext,taskId:string){
+    this.id(taskId);
+    const ids=await this.scopeIds(context,"tasks.read");
+    return this.database.withTenantTransaction(context,async client=>{
+      const row=await client.query<{
+        board_id:string;project_id:string|null;
+      }>(
+        `SELECT bc.board_id,b.project_id
+         FROM project_board_card bc
+         JOIN project_board b
+           ON b.tenant_id=bc.tenant_id AND b.id=bc.board_id
+         JOIN task t
+           ON t.tenant_id=bc.tenant_id AND t.id=bc.task_id
+         WHERE bc.tenant_id=$1 AND bc.task_id=$2
+           AND b.status='ACTIVE'
+           AND ($3::uuid[] IS NULL OR t.responsible_membership_id=ANY($3::uuid[]))
+         ORDER BY b.updated_at DESC,b.id
+         LIMIT 1`,
+        [context.tenantId,taskId,ids]
+      );
+      if(!row.rows[0])throw new NotFoundException("Доска задачи не найдена");
+      return {
+        boardId:row.rows[0].board_id,
+        projectId:row.rows[0].project_id
+      };
+    });
+  }
+
   async taskDetail(context:TenantContext,taskId:string){
     this.id(taskId);
     const ids=await this.scopeIds(context,"tasks.read");
