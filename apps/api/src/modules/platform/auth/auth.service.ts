@@ -505,6 +505,24 @@ export class AuthService {
 
     const row = result.rows[0];
     if (!row) throw new Error("SESSION_CREATE_FAILED");
+
+    // Bound stolen/forgotten browser sessions. Keep the 10 newest active
+    // sessions and revoke older ones atomically with login/registration.
+    await client.query(
+      `UPDATE user_session
+       SET revoked_at=now()
+       WHERE id IN (
+         SELECT id FROM user_session
+         WHERE user_id=$1
+           AND id<>$2
+           AND revoked_at IS NULL
+           AND expires_at>now()
+         ORDER BY created_at DESC,id DESC
+         OFFSET 9
+       )`,
+      [userId,row.id]
+    );
+
     return row.id;
   }
 
@@ -517,8 +535,22 @@ export class AuthService {
   }
 
   private validatePassword(password: string): void {
-    if (password.length < 10 || password.length > 200) {
-      throw new BadRequestException("Пароль должен содержать не менее 10 символов");
+    if (password.length < 12 || password.length > 200) {
+      throw new BadRequestException(
+        "Пароль должен содержать не менее 12 символов"
+      );
+    }
+    if (new Set(password).size < 4) {
+      throw new BadRequestException("Пароль слишком простой");
+    }
+    const normalized=password.toLowerCase().replace(/\s+/g,"");
+    const common=new Set([
+      "123456789012","qwerty123456","password1234",
+      "password12345","letmein123456","admin12345678",
+      "corebiz123456","corebizpassword"
+    ]);
+    if (common.has(normalized)) {
+      throw new BadRequestException("Выберите менее распространённый пароль");
     }
   }
 
