@@ -435,6 +435,12 @@ export class CollaborationService {
   async listWhiteboards(context:TenantContext){
     const ids=await this.scopeIds(context,"projects.read");
     return this.database.withTenantTransaction(context,async client=>{
+      const values:unknown[]=[context.tenantId];
+      let scopeSql="";
+      if(ids){
+        values.push(ids);
+        scopeSql="AND b.project_id IS NOT NULL AND p.responsible_membership_id=ANY($2::uuid[])";
+      }
       const result=await client.query(
         `SELECT b.id,b.name,b.project_id,b.version,b.updated_at,p.name AS project_name,
           (SELECT count(*)::integer FROM project_whiteboard_element e
@@ -442,12 +448,9 @@ export class CollaborationService {
          FROM project_whiteboard b
          LEFT JOIN work_project p ON p.tenant_id=b.tenant_id AND p.id=b.project_id
          WHERE b.tenant_id=$1 AND b.status='ACTIVE'
-           AND (
-             ($2::uuid[] IS NULL AND b.project_id IS NULL)
-             OR p.responsible_membership_id=ANY(COALESCE($2::uuid[],ARRAY[p.responsible_membership_id]))
-           )
+           ${scopeSql}
          ORDER BY b.updated_at DESC LIMIT 100`,
-        [context.tenantId,ids]
+        values
       );
       return result.rows;
     });
@@ -645,16 +648,19 @@ export class CollaborationService {
   private async assertWhiteboardAccess(
     client:PoolClient,tenantId:string,boardId:string,ids:string[]|null
   ):Promise<Record<string,unknown>>{
+    const values:unknown[]=[tenantId,boardId];
+    let scopeSql="";
+    if(ids){
+      values.push(ids);
+      scopeSql="AND b.project_id IS NOT NULL AND p.responsible_membership_id=ANY($3::uuid[])";
+    }
     const row=await client.query(
       `SELECT b.id,b.name,b.project_id,b.viewport,b.version,b.updated_at
        FROM project_whiteboard b
        LEFT JOIN work_project p ON p.tenant_id=b.tenant_id AND p.id=b.project_id
        WHERE b.tenant_id=$1 AND b.id=$2 AND b.status='ACTIVE'
-         AND (
-           ($3::uuid[] IS NULL AND b.project_id IS NULL)
-           OR p.responsible_membership_id=ANY(COALESCE($3::uuid[],ARRAY[p.responsible_membership_id]))
-         )`,
-      [tenantId,boardId,ids]
+         ${scopeSql}`,
+      values
     );
     if(!row.rows[0])throw new NotFoundException("Доска не найдена");
     return row.rows[0];
