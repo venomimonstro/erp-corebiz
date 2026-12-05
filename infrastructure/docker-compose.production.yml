@@ -79,7 +79,10 @@ services:
     environment:
       <<: *app-environment
       MIGRATION_DATABASE_URL: postgresql://corebiz_owner:${COREBIZ_DB_OWNER_PASSWORD}@postgres:5432/corebiz
-    command: ["node", "apps/api/dist/infrastructure/database/migrate.js"]
+    working_dir: /app/apps/api
+    command: ["node", "dist/infrastructure/database/migrate.js"]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,6 +97,8 @@ services:
     environment:
       <<: *app-environment
     command: ["node", "apps/api/dist/main.js"]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test:
         - CMD-SHELL
@@ -114,6 +119,8 @@ services:
     environment:
       <<: *app-environment
     command: ["node", "apps/worker/dist/main.js"]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -129,11 +136,13 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
-      COREBIZ_APP_HOST: ${COREBIZ_DOMAIN}
+      NEXT_PUBLIC_APP_HOST: ${COREBIZ_DOMAIN}
       NEXT_PUBLIC_API_URL: /api/v1
       COREBIZ_API_PROXY_ORIGIN: http://api:4000
       API_INTERNAL_URL: http://api:4000/api/v1
     command: ["pnpm", "--dir", "apps/web", "start", "--hostname", "0.0.0.0", "--port", "3000"]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test:
         - CMD-SHELL
