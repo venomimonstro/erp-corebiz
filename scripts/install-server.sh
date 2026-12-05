@@ -161,7 +161,6 @@ COREBIZ_SAAS_YOOKASSA_SECRET=$COREBIZ_SAAS_YOOKASSA_SECRET
 COREBIZ_SAAS_FISCAL_VAT_CODE=$COREBIZ_SAAS_FISCAL_VAT_CODE
 COREBIZ_SAAS_TAX_SYSTEM_CODE=$COREBIZ_SAAS_TAX_SYSTEM_CODE
 COREBIZ_PAYMENT_ENCRYPTION_KEY=$COREBIZ_PAYMENT_ENCRYPTION_KEY
-COREBIZ_BACKUP_ENCRYPTION_KEY=$COREBIZ_BACKUP_ENCRYPTION_KEY
 COREBIZ_SUPPORT_ATTACHMENTS_ENABLED=false
 COREBIZ_STORAGE_ENDPOINT=
 COREBIZ_STORAGE_BUCKET=
@@ -172,6 +171,10 @@ COREBIZ_FILE_SCAN_URL=
 COREBIZ_FILE_SCAN_TOKEN=
 ENV
 chmod 600 "$ENV_FILE"
+
+install -d -m 700 /etc/corebiz
+printf '%s\n' "$COREBIZ_BACKUP_ENCRYPTION_KEY" > /etc/corebiz/backup.key
+chmod 600 /etc/corebiz/backup.key
 
 DC=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 
@@ -259,6 +262,7 @@ systemctl enable --now corebiz-backup.timer
 
 echo "[install] OK"
 echo "[install] URL: https://$COREBIZ_DOMAIN"
-echo "[install] secrets: $ENV_FILE (mode 600)"
+echo "[install] app secrets: $ENV_FILE (mode 600)"
+echo "[install] backup key: /etc/corebiz/backup.key (root-only; keep an offline copy)"
 echo "[install] daily encrypted backups: /var/backups/corebiz"
 echo "[install] configure Unisender webhook auth from COREBIZ_UNISENDER_WEBHOOK_AUTH in the env file"
