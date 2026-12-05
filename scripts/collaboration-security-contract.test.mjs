@@ -204,3 +204,17 @@ test("post-deploy audit verifies real container and network boundaries",async()=
   assert.match(installer,/security-production-audit\.sh/);
   assert.match(updater,/security-production-audit\.sh/);
 });
+
+
+test("platform operator provisioning is offline, MFA-gated and audited",async()=>{
+  const migration=await source("infrastructure/postgres/278_platform_operator_offline_audit.sql");
+  const script=await source("scripts/platform-operator.sh");
+  assert.match(migration,/CREATE TABLE platform_operator_audit/);
+  assert.match(migration,/REVOKE ALL ON platform_operator_audit FROM PUBLIC/);
+  assert.match(script,/email_verified_at IS NOT NULL/);
+  assert.match(script,/user_mfa m/);
+  assert.match(script,/m\.status='ACTIVE'/);
+  assert.match(script,/INSERT INTO platform_operator_audit/);
+  assert.match(script,/UPDATE user_session/);
+  assert.doesNotMatch(script,/CREATE USER|password=.*admin/i);
+});
