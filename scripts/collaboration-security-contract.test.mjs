@@ -72,6 +72,7 @@ test("client exposes task boards and brainstorming whiteboards",async()=>{
   assert.match(whiteboard,/ARROW/);
   assert.match(whiteboard,/FRAME/);
   assert.match(whiteboard,/setInterval/);
+  assert.match(whiteboard,/changes\?since=/);
   assert.match(sidebar,/\/app\/boards/);
   assert.match(sidebar,/\/app\/whiteboards/);
 });
@@ -112,4 +113,27 @@ test("browser mutation and web response hardening remain enabled",async()=>{
   assert.match(next,/Content-Security-Policy/);
   assert.match(next,/frame-ancestors 'none'/);
   assert.match(next,/X-Content-Type-Options/);
+});
+
+
+test("authentication bounds abandoned sessions and weak new passwords",async()=>{
+  const auth=await source("apps/api/src/modules/platform/auth/auth.service.ts");
+  const idle=await source("infrastructure/postgres/274_session_idle_expiry.sql");
+  const signup=await source("apps/web/app/signup/page.tsx");
+  assert.match(auth,/password\.length < 12/);
+  assert.match(auth,/new Set\(password\)\.size < 4/);
+  assert.match(auth,/OFFSET 9/);
+  assert.match(idle,/interval '14 days'/);
+  assert.match(idle,/REVOKE ALL ON FUNCTION public\.corebiz_auth_resolve_session_v2\(text\) FROM PUBLIC/);
+  assert.match(signup,/minLength=\{12\}/);
+});
+
+test("whiteboard incremental sync is bounded and cursor based",async()=>{
+  const service=await source("apps/api/src/modules/business/collaboration/collaboration.service.ts");
+  const controller=await source("apps/api/src/modules/business/collaboration/collaboration.controller.ts");
+  assert.match(service,/async whiteboardChanges/);
+  assert.match(service,/updated_at>\$3 AND updated_at<=\$4/);
+  assert.match(service,/LIMIT 5000/);
+  assert.match(service,/Cursor устарел/);
+  assert.match(controller,/@Get\("whiteboards\/:boardId\/changes"\)/);
 });
