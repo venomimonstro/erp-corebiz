@@ -260,6 +260,9 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now corebiz-backup.timer
 
+echo "[install] post-deploy security audit"
+COREBIZ_ENV_FILE="$ENV_FILE" /bin/bash "$ROOT/scripts/security-production-audit.sh"
+
 echo "[install] OK"
 echo "[install] URL: https://$COREBIZ_DOMAIN"
 echo "[install] app secrets: $ENV_FILE (mode 600)"
