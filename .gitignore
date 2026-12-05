@@ -4,6 +4,9 @@ dist
 coverage
 .env
 .env.local
+.env.production
+.env.production.local
+infrastructure/.env.production
 *.log
 .DS_Store
 .idea
