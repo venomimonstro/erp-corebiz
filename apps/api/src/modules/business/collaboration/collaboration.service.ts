@@ -760,14 +760,57 @@ export class CollaborationService {
     const ids=await this.scopeIds(context,"projects.read");
     return this.database.withTenantTransaction(context,async client=>{
       const board=await this.assertWhiteboardAccess(client,context.tenantId,boardId,ids);
+      const boundary=await client.query<{cursor:Date}>(
+        "SELECT clock_timestamp() AS cursor"
+      );
       const elements=await client.query(
         `SELECT id,kind,x,y,width,height,rotation,z_index,payload,version,updated_at
          FROM project_whiteboard_element
          WHERE tenant_id=$1 AND board_id=$2 AND status='ACTIVE'
+           AND updated_at<=$3
          ORDER BY z_index,id LIMIT 5000`,
-        [context.tenantId,boardId]
+        [context.tenantId,boardId,boundary.rows[0]!.cursor]
       );
-      return {...board,elements:elements.rows};
+      return {
+        ...board,
+        elements:elements.rows,
+        syncCursor:boundary.rows[0]!.cursor.toISOString()
+      };
+    });
+  }
+
+  async whiteboardChanges(context:TenantContext,boardId:string,sinceInput:string){
+    this.id(boardId);
+    const ids=await this.scopeIds(context,"projects.read");
+    if(typeof sinceInput!=="string"||sinceInput.length<20||sinceInput.length>40)
+      throw new BadRequestException("Некорректный cursor");
+    const since=new Date(sinceInput);
+    if(Number.isNaN(since.getTime()))
+      throw new BadRequestException("Некорректный cursor");
+    if(Date.now()-since.getTime()>24*60*60*1000)
+      throw new ConflictException("Cursor устарел: перезагрузите доску");
+
+    return this.database.withTenantTransaction(context,async client=>{
+      await this.assertWhiteboardAccess(client,context.tenantId,boardId,ids);
+      const boundary=await client.query<{cursor:Date}>(
+        "SELECT clock_timestamp() AS cursor"
+      );
+      const cursor=boundary.rows[0]!.cursor;
+      const changes=await client.query(
+        `SELECT id,kind,x,y,width,height,rotation,z_index,payload,
+                version,status,updated_at
+         FROM project_whiteboard_element
+         WHERE tenant_id=$1 AND board_id=$2
+           AND updated_at>$3 AND updated_at<=$4
+         ORDER BY updated_at,id
+         LIMIT 1000`,
+        [context.tenantId,boardId,since,cursor]
+      );
+      return {
+        elements:changes.rows,
+        cursor:cursor.toISOString(),
+        hasMore:changes.rows.length===1000
+      };
     });
   }
 
