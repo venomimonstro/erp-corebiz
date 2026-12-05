@@ -114,8 +114,10 @@ export class ActionQueueService {
             priority: string;
             due_at: Date | null;
             created_at: Date;
+            linked_type:string|null;
+            linked_id:string|null;
           }>(
-            `SELECT id,title,priority,due_at,created_at
+            `SELECT id,title,priority,due_at,created_at,linked_type,linked_id
              FROM task
              WHERE tenant_id=$1
                AND responsible_membership_id=$2
@@ -151,7 +153,11 @@ export class ActionQueueService {
                 ? (overdue ? "Просрочено · " : "Срок · ") +
                   row.due_at.toLocaleString("ru-RU")
                 : "Без срока",
-              href: "/app/tasks?task=" + row.id,
+              href:
+                row.linked_type==="PROJECT" && row.linked_id
+                  ?"/app/boards?project="+encodeURIComponent(row.linked_id)+
+                    "&task="+encodeURIComponent(row.id)
+                  :"/app/tasks?task="+encodeURIComponent(row.id),
               createdAt: row.created_at.toISOString()
             });
           }
