@@ -21,9 +21,14 @@ if ! command -v gpg >/dev/null 2>&1; then
   exit 1
 fi
 
-BACKUP_KEY="$(grep -m1 '^COREBIZ_BACKUP_ENCRYPTION_KEY=' "$ENV_FILE" | cut -d= -f2- || true)"
+KEY_PATH="${COREBIZ_BACKUP_KEY_FILE:-/etc/corebiz/backup.key}"
+if [[ ! -f "$KEY_PATH" ]]; then
+  echo "[backup] missing encryption key file: $KEY_PATH" >&2
+  exit 1
+fi
+BACKUP_KEY="$(tr -d '\r\n' < "$KEY_PATH")"
 if [[ ! "$BACKUP_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
-  echo "[backup] COREBIZ_BACKUP_ENCRYPTION_KEY must be 64 hex characters" >&2
+  echo "[backup] backup encryption key must be 64 hex characters" >&2
   exit 1
 fi
 
