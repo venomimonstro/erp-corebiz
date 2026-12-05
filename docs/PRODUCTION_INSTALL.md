@@ -39,7 +39,9 @@ The installer asks for:
 - TLS/Let's Encrypt email;
 - verified transactional sender;
 - Unisender Go API key;
-- YooKassa shop ID and secret.
+- YooKassa shop ID and secret;
+- the YooKassa fiscal VAT code and, when required by the merchant account,
+  taxation-system code. These legal/fiscal values are never guessed.
 
 Internal DB/Redis/session/MFA/channel/payment encryption secrets are generated
 locally with OpenSSL and stored only in
@@ -75,8 +77,10 @@ Manual backup:
 sudo bash scripts/backup-production.sh
 ```
 
-Default location: `/var/backups/corebiz`. A custom-format PostgreSQL dump is
-validated with `pg_restore --list` and receives SHA-256 and metadata sidecars.
+Default location: `/var/backups/corebiz`. The custom-format PostgreSQL dump is
+validated, encrypted with GnuPG/AES-256 using a separate generated backup key,
+then decrypted once more through `pg_restore --list` before it is accepted.
+The encrypted archive receives SHA-256 and metadata sidecars.
 
 Restore is intentionally destructive and requires an explicit operator guard:
 
@@ -109,6 +113,8 @@ the private S3 or malware scanner boundary is incomplete.
 
 The production compose enables the existing CoreBiz SaaS payment path.
 A confirmed YooKassa payment extends `tenant_subscription` by one month.
+The launch CoreBiz tariff is calculated per active company user; the checkout
+stores seat count, unit price and final amount as an immutable payment snapshot.
 Payment reconciliation is enabled to recover from lost webhooks.
 
 Current billing is a user-initiated monthly renewal. Automatic recurring debit
