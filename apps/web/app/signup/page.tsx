@@ -133,7 +133,7 @@ export default function SignupPage() {
             <input
               autoComplete="new-password"
               type="password"
-              minLength={10}
+              minLength={12}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
