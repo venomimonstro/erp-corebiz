@@ -1,6 +1,7 @@
 "use client";
 
 import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AppSidebar } from "../../../components/app-sidebar";
 import { apiRequest } from "../../../lib/api";
 
@@ -28,6 +29,8 @@ function defaults(kind:ElementKind){
 }
 
 export default function WhiteboardsPage(){
+  const searchParams=useSearchParams();
+  const requestedProject=searchParams.get("project")??"";
   const [projects,setProjects]=useState<Project[]>([]);
   const [boards,setBoards]=useState<BoardList[]>([]);
   const [selectedId,setSelectedId]=useState("");
@@ -35,7 +38,7 @@ export default function WhiteboardsPage(){
   const [selectedElement,setSelectedElement]=useState<string|null>(null);
   const [error,setError]=useState("");
   const [newBoardName,setNewBoardName]=useState("Брейншторм");
-  const [projectId,setProjectId]=useState("");
+  const [projectId,setProjectId]=useState(requestedProject);
   const dragging=useRef<{id:string;offsetX:number;offsetY:number}|null>(null);
   const canvasRef=useRef<HTMLDivElement|null>(null);
 
@@ -46,8 +49,14 @@ export default function WhiteboardsPage(){
     ]);
     setBoards(b);
     setProjects(p.filter(x=>!["COMPLETED","CANCELLED"].includes(x.status)));
-    if(!selectedId&&b[0])setSelectedId(b[0].id);
-  },[selectedId]);
+    if(requestedProject){
+      setProjectId(requestedProject);
+      const linked=b.find(x=>x.project_id===requestedProject);
+      if(linked&&!selectedId)setSelectedId(linked.id);
+    }else if(!selectedId&&b[0]){
+      setSelectedId(b[0].id);
+    }
+  },[selectedId,requestedProject]);
 
   const loadBoard=useCallback(async(id:string)=>{
     if(!id){setBoard(null);return;}
@@ -167,7 +176,10 @@ export default function WhiteboardsPage(){
           <h1>Доски идей</h1>
           <p className="workspace-summary">Совместные брейнштормы, схемы процессов, стикеры и фреймы.</p>
         </div>
-        <a className="button-link secondary-button" href="/app/boards">Доски задач</a>
+        <a className="button-link secondary-button"
+          href={"/app/boards"+(board?.project_id?"?project="+encodeURIComponent(board.project_id):"")}>
+          Доски задач
+        </a>
       </header>
 
       {error?<div className="inline-error"><strong>Ошибка</strong><span>{error}</span></div>:null}
