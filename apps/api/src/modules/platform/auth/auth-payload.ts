@@ -46,11 +46,11 @@ export function parseLoginPayload(value: unknown): LoginPayload {
 export function parseRegisterPayload(value: unknown): RegisterPayload {
   const input = parseLoginPayload(value);
   const body = record(value);
-  if (input.password.length < 10 ||
+  if (input.password.length < 12 ||
     typeof body.companyName !== "string" ||
     body.companyName.trim().length < 2 ||
     body.companyName.trim().length > 160) {
-    throw new BadRequestException("Проверьте название компании и пароль (от 10 символов)");
+    throw new BadRequestException("Проверьте название компании и пароль (от 12 символов)");
   }
   return { ...input, companyName: body.companyName.trim() };
 }
