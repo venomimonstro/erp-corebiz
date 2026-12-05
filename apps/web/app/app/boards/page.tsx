@@ -46,7 +46,7 @@ type TaskDetail={
 };
 type TaskDraft={
   title:string;description:string;priority:"LOW"|"NORMAL"|"HIGH"|"URGENT";
-  dueLocal:string;estimateHours:string;responsibleMembershipId:string;
+  startLocal:string;dueLocal:string;estimateHours:string;responsibleMembershipId:string;
 };
 
 const priorityTitle:Record<Card["priority"],string>={
@@ -72,6 +72,7 @@ function draftFromTask(task:TaskDetail):TaskDraft{
     title:task.title,
     description:task.description??"",
     priority:task.priority,
+    startLocal:dateTimeLocal(task.start_at),
     dueLocal:dateTimeLocal(task.due_at),
     estimateHours:task.estimate_minutes
       ?String(Math.round(task.estimate_minutes/6)/10)
@@ -97,6 +98,9 @@ export default function BoardsPage(){
   const [newBoardName,setNewBoardName]=useState("Рабочая доска");
   const [projectId,setProjectId]=useState(requestedProject);
   const [newTask,setNewTask]=useState("");
+  const [view,setView]=useState<"BOARD"|"LIST"|"TIMELINE">("BOARD");
+  const [query,setQuery]=useState("");
+  const [assigneeFilter,setAssigneeFilter]=useState("");
 
   const [detail,setDetail]=useState<TaskDetail|null>(null);
   const [draft,setDraft]=useState<TaskDraft|null>(null);
@@ -163,6 +167,32 @@ export default function BoardsPage(){
       ).length
     };
   },[board]);
+
+  const filteredCards=useMemo(()=>{
+    if(!board)return [] as Card[];
+    const needle=query.trim().toLowerCase();
+    return board.cards.filter(card=>{
+      if(needle&&!card.title.toLowerCase().includes(needle)&&
+        !(card.description??"").toLowerCase().includes(needle))return false;
+      if(assigneeFilter&&card.responsible_email!==assigneeFilter)return false;
+      return true;
+    });
+  },[board,query,assigneeFilter]);
+
+  const timeline=useMemo(()=>{
+    const dated=filteredCards.filter(card=>card.start_at||card.due_at);
+    const now=Date.now();
+    const starts=dated.map(card=>new Date(card.start_at??card.due_at!).getTime());
+    const ends=dated.map(card=>new Date(card.due_at??card.start_at!).getTime());
+    const min=Math.min(now,...starts)-86400000;
+    const max=Math.max(now+7*86400000,...ends)+86400000;
+    const span=Math.max(86400000,max-min);
+    return {
+      min,max,span,
+      labelStart:new Date(min).toLocaleDateString("ru-RU",{day:"2-digit",month:"short"}),
+      labelEnd:new Date(max).toLocaleDateString("ru-RU",{day:"2-digit",month:"short"})
+    };
+  },[filteredCards]);
 
   async function createBoard(e:FormEvent){
     e.preventDefault();
@@ -286,6 +316,9 @@ export default function BoardsPage(){
           title:draft.title.trim(),
           description:draft.description,
           priority:draft.priority,
+          startAt:draft.startLocal
+            ?new Date(draft.startLocal).toISOString()
+            :null,
           dueAt:draft.dueLocal
             ?new Date(draft.dueLocal).toISOString()
             :null,
@@ -711,6 +744,16 @@ export default function BoardsPage(){
                 <option value="HIGH">Высокий</option>
                 <option value="URGENT">Срочно</option>
               </select>
+            </label>
+
+            <label>
+              <span>Начало</span>
+              <input
+                disabled={!canEdit}
+                type="datetime-local"
+                value={draft.startLocal}
+                onChange={e=>setDraft({...draft,startLocal:e.target.value})}
+              />
             </label>
 
             <label>
