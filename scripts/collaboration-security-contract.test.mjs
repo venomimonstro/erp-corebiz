@@ -67,6 +67,9 @@ test("client exposes task boards and brainstorming whiteboards",async()=>{
   assert.match(taskBoard,/draggable/);
   assert.match(taskBoard,/checklist/);
   assert.match(taskBoard,/comments/);
+  assert.match(taskBoard,/TIMELINE/);
+  assert.match(taskBoard,/LIST/);
+  assert.match(taskBoard,/startLocal/);
   assert.match(whiteboard,/collaboration\/whiteboards/);
   assert.match(whiteboard,/STICKY/);
   assert.match(whiteboard,/ARROW/);
@@ -136,4 +139,58 @@ test("whiteboard incremental sync is bounded and cursor based",async()=>{
   assert.match(service,/LIMIT 5000/);
   assert.match(service,/Cursor устарел/);
   assert.match(controller,/@Get\("whiteboards\/:boardId\/changes"\)/);
+  assert.match(controller,/@ApiCost\("HEAVY"\)/);
+  assert.match(controller,/@ApiCost\("SEARCH"\)/);
+});
+
+test("SaaS checkout snapshots per-seat pricing and fiscal setup",async()=>{
+  const migration=await source("infrastructure/postgres/275_per_seat_saas_billing.sql");
+  const pay=await source("apps/api/src/modules/platform/payments/commerce-payments.service.ts");
+  const billing=await source("apps/api/src/modules/platform/billing/billing.service.ts");
+  const web=await source("apps/web/app/app/settings/billing/page.tsx");
+  const env=await source("apps/api/src/infrastructure/config/env.ts");
+  assert.match(migration,/billing_mode/);
+  assert.match(migration,/seat_price_minor=15000/);
+  assert.match(migration,/seat_count integer/);
+  assert.match(pay,/activeSeats/);
+  assert.match(pay,/seat_count,unit_price_minor/);
+  assert.match(pay,/snapshotMatches/);
+  assert.match(billing,/checkoutAmountMinor/);
+  assert.match(web,/150/);
+  assert.match(web,/checkoutAmountMinor/);
+  assert.match(env,/COREBIZ_SAAS_FISCAL_ENABLED/);
+  assert.match(env,/COREBIZ_SAAS_FISCAL_VAT_CODE/);
+});
+
+test("production backups are encrypted with a key outside application env",async()=>{
+  const backup=await source("scripts/backup-production.sh");
+  const restore=await source("scripts/restore-production.sh");
+  const installer=await source("scripts/install-server.sh");
+  assert.match(backup,/\/etc\/corebiz\/backup\.key/);
+  assert.match(backup,/--symmetric --cipher-algo AES256/);
+  assert.match(backup,/pg_restore --list/);
+  assert.match(restore,/--decrypt/);
+  assert.match(installer,/\/etc\/corebiz\/backup\.key/);
+  assert.match(installer,/chmod 600 \/etc\/corebiz\/backup\.key/);
+});
+
+test("ordinary JSON bodies are bounded and migration gets explicit larger parser",async()=>{
+  const main=await source("apps/api/src/main.ts");
+  assert.match(main,/regularJson=json\(\{limit:"2mb"/);
+  assert.match(main,/migrationJson=json\(\{limit:"22mb"/);
+  assert.match(main,/path==="\/api\/v1\/migration\/ingest"/);
+  assert.match(main,/urlencoded\(\{ extended: false, limit: "256kb" \}\)/);
+});
+
+test("post-deploy audit verifies real container and network boundaries",async()=>{
+  const audit=await source("scripts/security-production-audit.sh");
+  const installer=await source("scripts/install-server.sh");
+  const updater=await source("scripts/update-production.sh");
+  assert.match(audit,/PostgreSQL is published to host/);
+  assert.match(audit,/ReadonlyRootfs/);
+  assert.match(audit,/HostConfig\.Privileged/);
+  assert.match(audit,/security_tenant_rls_gate\.sql/);
+  assert.match(audit,/strict-transport-security/);
+  assert.match(installer,/security-production-audit\.sh/);
+  assert.match(updater,/security-production-audit\.sh/);
 });
