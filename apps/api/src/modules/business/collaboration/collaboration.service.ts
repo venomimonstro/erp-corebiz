@@ -809,7 +809,7 @@ export class CollaborationService {
       return {
         elements:changes.rows,
         cursor:cursor.toISOString(),
-        hasMore:changes.rows.length===1000
+        hasMore:false
       };
     });
   }
