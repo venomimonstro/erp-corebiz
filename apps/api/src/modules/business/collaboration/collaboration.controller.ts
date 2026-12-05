@@ -3,6 +3,7 @@ import {
 } from "@nestjs/common";
 import type { ApiSuccess,TenantContext } from "@corebiz/contracts";
 import type { AuthenticatedRequest } from "../../platform/auth/auth.types";
+import { ApiCost } from "../../../infrastructure/http/api-cost.decorator";
 import { RequirePermission } from "../../platform/authorization/require-permission.decorator";
 import { CollaborationService } from "./collaboration.service";
 
@@ -132,12 +133,14 @@ export class CollaborationController{
 
   @Get("whiteboards/:boardId")
   @RequirePermission("projects.read")
+  @ApiCost("HEAVY")
   async whiteboard(@Req() req:AuthenticatedRequest,@Param("boardId") boardId:string):Promise<ApiSuccess<unknown>>{
     return {ok:true,data:await this.collaboration.whiteboard(this.ctx(req),boardId)};
   }
 
   @Get("whiteboards/:boardId/changes")
   @RequirePermission("projects.read")
+  @ApiCost("SEARCH")
   async whiteboardChanges(
     @Req() req:AuthenticatedRequest,
     @Param("boardId") boardId:string,
