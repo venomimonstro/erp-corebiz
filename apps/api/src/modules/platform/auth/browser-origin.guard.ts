@@ -53,6 +53,18 @@ export class BrowserOriginGuard implements CanActivate {
 
     const env = getEnv();
     const origin = request.headers.origin;
+    const fetchSite = request.headers["sec-fetch-site"];
+
+    // Sec-Fetch-Site is browser-controlled and cannot be forged by ordinary
+    // page JavaScript. It supplements Origin validation against cross-site
+    // mutation attempts and automated browser chains.
+    if (
+      env.nodeEnv === "production" &&
+      typeof fetchSite === "string" &&
+      !["same-origin","none"].includes(fetchSite)
+    ) {
+      throw new ForbiddenException("Недопустимый контекст браузерного запроса");
+    }
 
     // Authenticated browser mutations (and login/register) remain fail-closed
     // in production when Origin is absent or different from WEB_ORIGIN.
