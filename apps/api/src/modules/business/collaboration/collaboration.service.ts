@@ -57,6 +57,10 @@ export class CollaborationService {
     if(name.length<1||name.length>160)throw new BadRequestException("Некорректное название доски");
     if(input.projectId!==undefined&&!isUuid(input.projectId))
       throw new BadRequestException("Некорректный проект");
+    if(!input.projectId&&ids!==null)
+      throw new ForbiddenException(
+        "Общую доску может создать только пользователь с полным доступом к задачам"
+      );
 
     return this.database.withTenantTransaction(context,async client=>{
       if(input.projectId){
@@ -170,7 +174,13 @@ export class CollaborationService {
       throw new BadRequestException("Некорректный WIP-лимит");
 
     return this.database.withTenantTransaction(context,async client=>{
-      await this.assertBoardAccess(client,context.tenantId,boardId,ids);
+      const board=await this.assertBoardAccess(
+        client,context.tenantId,boardId,ids
+      );
+      if(ids!==null&&board.project_id===null)
+        throw new ForbiddenException(
+          "Менять структуру общей доски может только пользователь с полным доступом"
+        );
       const pos=await client.query<{position:number}>(
         "SELECT COALESCE(max(position),0)+100 AS position FROM project_board_column WHERE tenant_id=$1 AND board_id=$2",
         [context.tenantId,boardId]
@@ -351,8 +361,9 @@ export class CollaborationService {
          FROM task_dependency d
          JOIN task t ON t.tenant_id=d.tenant_id AND t.id=d.depends_on_task_id
          WHERE d.tenant_id=$1 AND d.task_id=$2
+           AND ($3::uuid[] IS NULL OR t.responsible_membership_id=ANY($3::uuid[]))
          ORDER BY t.state,t.due_at NULLS LAST,t.title`,
-        [context.tenantId,taskId]
+        [context.tenantId,taskId,ids]
       );
       return {
         ...task.rows[0],
@@ -541,12 +552,15 @@ export class CollaborationService {
         estimateMinutes=estimate;
       }
 
-      const description=body.description===undefined?row.description:
-        body.description===null?null:
-        typeof body.description==="string"?body.description.trim().slice(0,10000):
-        (()=>{throw new BadRequestException("Некорректное описание");})();
-      if(typeof body.description==="string"&&body.description.length>10000)
-        throw new BadRequestException("Описание слишком большое");
+      let description=row.description;
+      if(body.description===null)description=null;
+      else if(body.description!==undefined){
+        if(typeof body.description!=="string")
+          throw new BadRequestException("Некорректное описание");
+        if(body.description.length>10000)
+          throw new BadRequestException("Описание слишком большое");
+        description=body.description.trim();
+      }
 
       let responsible=row.responsible_membership_id;
       if(body.responsibleMembershipId!==undefined){
@@ -649,8 +663,9 @@ export class CollaborationService {
   }
 
   async addDependency(context:TenantContext,taskId:string,input:{dependsOnTaskId?:string}){
-    this.id(taskId);this.id(input?.dependsOnTaskId);
-    const dependsOnTaskId=input.dependsOnTaskId;
+    this.id(taskId);
+    const dependsOnTaskId=input?.dependsOnTaskId;
+    this.id(dependsOnTaskId);
     if(taskId===dependsOnTaskId)throw new BadRequestException("Задача не может зависеть от самой себя");
     const ids=await this.scopeIds(context,"tasks.write");
 
