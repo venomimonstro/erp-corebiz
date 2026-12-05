@@ -8,7 +8,7 @@ COMPOSE_FILE="$ROOT/infrastructure/docker-compose.production.yml"
 DUMP="${1:-}"
 
 if [[ -z "$DUMP" || ! -f "$DUMP" ]]; then
-  echo "usage: COREBIZ_CONFIRM_RESTORE=YES bash scripts/restore-production.sh /path/corebiz.dump" >&2
+  echo "usage: COREBIZ_CONFIRM_RESTORE=YES bash scripts/restore-production.sh /path/corebiz.dump.gpg" >&2
   exit 2
 fi
 if [[ "${COREBIZ_CONFIRM_RESTORE:-}" != "YES" ]]; then
@@ -19,15 +19,41 @@ if [[ ! -f "$ENV_FILE" ]]; then
   echo "[restore] missing production env file" >&2
   exit 1
 fi
+if ! command -v gpg >/dev/null 2>&1; then
+  echo "[restore] gpg is required" >&2
+  exit 1
+fi
 if [[ -f "$DUMP.sha256" ]]; then
   (cd "$(dirname "$DUMP")" && sha256sum -c "$(basename "$DUMP").sha256")
+fi
+
+BACKUP_KEY="$(grep -m1 '^COREBIZ_BACKUP_ENCRYPTION_KEY=' "$ENV_FILE" | cut -d= -f2- || true)"
+if [[ ! "$BACKUP_KEY" =~ ^[0-9a-fA-F]{64}$ ]]; then
+  echo "[restore] invalid/missing COREBIZ_BACKUP_ENCRYPTION_KEY" >&2
+  exit 1
+fi
+
+WORKDIR="$(mktemp -d)"
+PLAIN="$WORKDIR/corebiz.dump"
+KEYFILE="$WORKDIR/key"
+cleanup(){ rm -rf "$WORKDIR"; }
+trap cleanup EXIT
+printf '%s' "$BACKUP_KEY" > "$KEYFILE"
+chmod 600 "$KEYFILE"
+
+echo "[restore] decrypt archive"
+gpg --batch --quiet --pinentry-mode loopback \
+  --passphrase-file "$KEYFILE" --decrypt "$DUMP" > "$PLAIN"
+if [[ ! -s "$PLAIN" ]]; then
+  echo "[restore] decrypted archive is empty" >&2
+  exit 1
 fi
 
 DC=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 "${DC[@]}" up -d postgres redis
 
 echo "[restore] verify archive"
-"${DC[@]}" exec -T postgres pg_restore --list < "$DUMP" >/dev/null
+"${DC[@]}" exec -T postgres pg_restore --list < "$PLAIN" >/dev/null
 
 echo "[restore] stop application traffic"
 "${DC[@]}" stop caddy web worker api || true
@@ -35,7 +61,7 @@ echo "[restore] stop application traffic"
 echo "[restore] replace database content"
 "${DC[@]}" exec -T postgres pg_restore \
   -U corebiz_owner -d corebiz \
-  --clean --if-exists --no-owner --no-privileges --exit-on-error < "$DUMP"
+  --clean --if-exists --no-owner --no-privileges --exit-on-error < "$PLAIN"
 
 echo "[restore] migrate restored schema to current source"
 "${DC[@]}" run --rm migrate
@@ -46,4 +72,4 @@ echo "[restore] security gates"
 "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz -v ON_ERROR_STOP=1 < "$ROOT/scripts/security_tenant_operability_gate.sql"
 
 "${DC[@]}" up -d api worker web caddy
-echo "[restore] restore completed; run an application health and business reconciliation check"
+echo "[restore] restore completed; run health and business reconciliation checks"
