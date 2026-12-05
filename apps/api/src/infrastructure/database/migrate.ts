@@ -3,10 +3,14 @@ import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { Pool } from "pg";
 
-const databaseUrl = process.env.DATABASE_URL;
+// Production migrations must run with the schema-owner credential while API
+// and worker use a distinct RLS-constrained runtime account. Development may
+// continue using DATABASE_URL for convenience.
+const databaseUrl =
+  process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
 
 if (!databaseUrl) {
-  throw new Error("DATABASE_URL_REQUIRED");
+  throw new Error("MIGRATION_DATABASE_URL_OR_DATABASE_URL_REQUIRED");
 }
 
 const pool = new Pool({ connectionString: databaseUrl });
