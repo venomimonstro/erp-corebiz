@@ -44,8 +44,11 @@ The installer asks for:
   taxation-system code. These legal/fiscal values are never guessed.
 
 Internal DB/Redis/session/MFA/channel/payment encryption secrets are generated
-locally with OpenSSL and stored only in
-`infrastructure/.env.production` with mode `600`.
+locally with OpenSSL and stored in `infrastructure/.env.production` with mode
+`600`. The backup encryption key is deliberately separated into the root-only
+`/etc/corebiz/backup.key` and is not passed to application containers. Keep an
+offline copy of that key: encrypted backups are intentionally unrecoverable
+without it.
 
 Before application traffic is accepted the installer:
 
