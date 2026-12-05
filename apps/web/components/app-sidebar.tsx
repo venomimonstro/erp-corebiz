@@ -22,7 +22,9 @@ const permissionByKey: Record<string,string> = {
   deals: "crm.read",
   customers: "crm.read",
   tasks: "tasks.read",
+  boards: "tasks.read",
   projects: "projects.read",
+  whiteboards: "projects.read",
   agency: "projects.read",
   orders: "sales.read",
   products: "catalog.read",
@@ -92,7 +94,9 @@ const capabilityByKey: Record<string,string> = {
   deals: "crm",
   customers: "crm",
   tasks: "tasks",
+  boards: "tasks",
   projects: "projects",
+  whiteboards: "projects",
   agency: "projects",
   orders: "sales",
   products: "catalog",
@@ -169,7 +173,7 @@ const essentialItems:Record<MenuProfile,readonly string[]>={
   warehouse:["first-day","wms","wms-operations","wms-inbound","wms-mobile","wms-owners",
     "wms-billing","stock","replenishment","products","billing","support"],
   agency:["first-day","deals","customers","agency","projects",
-    "tasks","finance","billing","support"]
+    "boards","whiteboards","tasks","finance","billing","support"]
 };
 
 const sections: Section[] = [
@@ -177,7 +181,9 @@ const sections: Section[] = [
     ["/app/crm/deals", "Сделки", "deals"],
     ["/app/crm/customers", "Клиенты", "customers"],
     ["/app/tasks", "Задачи", "tasks"],
+    ["/app/boards", "Доски задач", "boards"],
     ["/app/projects", "Проекты", "projects"],
+    ["/app/whiteboards", "Доски идей", "whiteboards"],
     ["/app/agency", "Агентство", "agency"]
   ] },
   { title: "Продажи и товары", items: [
