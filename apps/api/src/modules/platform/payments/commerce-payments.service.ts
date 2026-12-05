@@ -430,8 +430,8 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
     const row=await this.database.withTenantTransaction(context,async client=>{
       // Serialize pricing and checkout for one tenant. The payment intent is a
       // financial snapshot: later membership changes never mutate its amount.
-      const subscription=await client.query<{tenant_id:string}>(
-        "SELECT tenant_id FROM tenant_subscription WHERE tenant_id=$1 FOR UPDATE",
+      const subscription=await client.query<{tenant_id:string;plan_id:string}>(
+        "SELECT tenant_id,plan_id FROM tenant_subscription WHERE tenant_id=$1 FOR UPDATE",
         [context.tenantId]);
       if(!subscription.rows[0]){
         throw new ConflictException(
@@ -447,8 +447,11 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
         `SELECT id,code,monthly_price_minor::text,billing_mode,
                 seat_price_minor::text,min_seats
          FROM billing_plan
-         WHERE code=$1 AND status='ACTIVE' AND currency='RUB'`,
-        [planCode.toUpperCase()]);
+         WHERE code=$1
+           AND status='ACTIVE'
+           AND currency='RUB'
+           AND (publicly_available=true OR id=$2::uuid)`,
+        [planCode.toUpperCase(),subscription.rows[0].plan_id]);
       const selected=plan.rows[0];
       if(!selected)throw new BadRequestException("Платный тариф недоступен");
 
