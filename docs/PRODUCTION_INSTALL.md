@@ -125,6 +125,28 @@ requires a separate, provider-approved saved-payment-method/consent lifecycle
 and must not be represented as implemented until sandbox and legal acceptance
 are complete.
 
+## Platform operator bootstrap
+
+Do not create a default admin password during installation. Register the
+operator as a normal user, verify the email and enable MFA first. Then activate
+the existing account offline through the schema-owner database path:
+
+```bash
+sudo bash scripts/platform-operator.sh activate operator@example.ru \
+  "Initial production platform operator"
+```
+
+To revoke platform administration:
+
+```bash
+sudo bash scripts/platform-operator.sh suspend operator@example.ru \
+  "Operator access revoked"
+```
+
+Every activation/suspension is written to `platform_operator_audit`, and all
+existing sessions of that account are revoked so the next privileged session
+must authenticate again under the current MFA policy.
+
 ## Release acceptance
 
 The automatic installer is not a substitute for the full commercial gate.
