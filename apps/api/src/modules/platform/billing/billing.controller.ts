@@ -9,8 +9,13 @@ export class BillingController {
   constructor(private readonly billing: BillingService) {}
 
   @Get("plans")
-  async plans(): Promise<ApiSuccess<unknown>> {
-    return { ok: true, data: await this.billing.plans() };
+  async plans(
+    @Req() request:AuthenticatedRequest
+  ): Promise<ApiSuccess<unknown>> {
+    return {
+      ok:true,
+      data:await this.billing.plans(this.context(request))
+    };
   }
 
   @Get("current")
