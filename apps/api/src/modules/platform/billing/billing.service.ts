@@ -13,57 +13,88 @@ export type EffectiveBillingState = "ACTIVE" | "GRACE" | "READ_ONLY";
 export class BillingService {
   constructor(private readonly database: DatabaseService) {}
 
-  async plans(): Promise<Array<{
+  async plans(context:TenantContext): Promise<Array<{
     id: string;
     code: string;
     name: string;
     monthlyPriceMinor: string;
     currency: string;
+    pricingMode: "FIXED" | "PER_SEAT";
+    seatPriceMinor: string | null;
+    minSeats: number;
+    activeSeats: number;
+    billedSeats: number | null;
+    checkoutAmountMinor: string;
     entitlements: Record<string, unknown>;
   }>> {
-    const plans = await this.database.query<{
-      id: string;
-      code: string;
-      name: string;
-      monthly_price_minor: string;
-      currency: string;
-    }>(
-      `SELECT id, code, name, monthly_price_minor::text, currency
-       FROM billing_plan
-       WHERE status = 'ACTIVE'
-       ORDER BY sort_order, monthly_price_minor`
-    );
-
-    const result = [];
-
-    for (const plan of plans.rows) {
-      const entitlements = await this.database.query<{
-        entitlement_key: string;
-        entitlement_value: unknown;
+    return this.database.withTenantTransaction(context,async client=>{
+      const plans = await client.query<{
+        id: string;
+        code: string;
+        name: string;
+        monthly_price_minor: string;
+        currency: string;
+        billing_mode:"FIXED"|"PER_SEAT";
+        seat_price_minor:string|null;
+        min_seats:number;
       }>(
-        `SELECT entitlement_key, entitlement_value
-         FROM plan_entitlement
-         WHERE plan_id = $1
-         ORDER BY entitlement_key`,
-        [plan.id]
+        `SELECT id,code,name,monthly_price_minor::text,currency,
+                billing_mode,seat_price_minor::text,min_seats
+         FROM billing_plan
+         WHERE status='ACTIVE'
+         ORDER BY sort_order,monthly_price_minor`
       );
 
-      result.push({
-        id: plan.id,
-        code: plan.code,
-        name: plan.name,
-        monthlyPriceMinor: plan.monthly_price_minor,
-        currency: plan.currency,
-        entitlements: Object.fromEntries(
-          entitlements.rows.map((row) => [
-            row.entitlement_key,
-            row.entitlement_value
-          ])
-        )
-      });
-    }
+      const seatResult=await client.query<{count:number}>(
+        `SELECT count(*)::integer AS count
+         FROM tenant_membership
+         WHERE tenant_id=$1 AND status='ACTIVE'`,
+        [context.tenantId]
+      );
+      const activeSeats=Math.max(1,Number(seatResult.rows[0]?.count??0));
+      const result=[];
 
-    return result;
+      for(const plan of plans.rows){
+        const entitlements=await client.query<{
+          entitlement_key:string;entitlement_value:unknown;
+        }>(
+          `SELECT entitlement_key,entitlement_value
+           FROM plan_entitlement
+           WHERE plan_id=$1
+           ORDER BY entitlement_key`,
+          [plan.id]
+        );
+        const billedSeats=plan.billing_mode==="PER_SEAT"
+          ?Math.max(activeSeats,plan.min_seats)
+          :null;
+        const unit=plan.billing_mode==="PER_SEAT"
+          ?BigInt(plan.seat_price_minor??"0")
+          :null;
+        const checkout=plan.billing_mode==="PER_SEAT"
+          ?unit!*BigInt(billedSeats!)
+          :BigInt(plan.monthly_price_minor);
+
+        result.push({
+          id:plan.id,
+          code:plan.code,
+          name:plan.name,
+          monthlyPriceMinor:plan.monthly_price_minor,
+          currency:plan.currency,
+          pricingMode:plan.billing_mode,
+          seatPriceMinor:plan.seat_price_minor,
+          minSeats:plan.min_seats,
+          activeSeats,
+          billedSeats,
+          checkoutAmountMinor:checkout.toString(),
+          entitlements:Object.fromEntries(
+            entitlements.rows.map(row=>[
+              row.entitlement_key,row.entitlement_value
+            ])
+          )
+        });
+      }
+      return result;
+    });
   }
 
   async current(context: TenantContext): Promise<{
