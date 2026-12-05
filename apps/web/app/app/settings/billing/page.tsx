@@ -4,19 +4,26 @@ import { useCallback, useEffect, useState } from "react";
 import { AppSidebar } from "../../../../components/app-sidebar";
 import { apiRequest } from "../../../../lib/api";
 
+type UsageMetric = {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  percent: number | null;
+};
+
 type Plan = {
   id: string;
   code: string;
   name: string;
   monthlyPriceMinor: string;
   currency: string;
+  pricingMode: "FIXED" | "PER_SEAT";
+  seatPriceMinor: string | null;
+  minSeats: number;
+  activeSeats: number;
+  billedSeats: number | null;
+  checkoutAmountMinor: string;
   entitlements: Record<string, unknown>;
-  usage: Record<string, {
-    used: number;
-    limit: number | null;
-    remaining: number | null;
-    percent: number | null;
-  }>;
 };
 
 type ReconciliationStatus = {
@@ -37,6 +44,7 @@ type CurrentBilling = {
     cancelAtPeriodEnd: boolean;
   };
   entitlements: Record<string, unknown>;
+  usage: Record<string, UsageMetric>;
 };
 
 const usageLabels: Record<string,string> = {
@@ -341,10 +349,7 @@ export default function BillingPage() {
         <div className="plan-grid">
           {plans.map((plan) => {
             const active = current?.subscription.planCode === plan.code;
-            // Paid subscriptions can be purchased during a trial and renewed
-            // on the same plan; previously the active plan button was always
-            // disabled, blocking both of these legitimate checkout journeys.
-            const requiresPayment = Number(plan.monthlyPriceMinor) > 0;
+            const requiresPayment = Number(plan.checkoutAmountMinor) > 0;
             const modules = Array.isArray(plan.entitlements.modules)
               ? plan.entitlements.modules
               : [];
@@ -358,11 +363,22 @@ export default function BillingPage() {
                 <div>
                   <span>{plan.code}</span>
                   <h2>{plan.name}</h2>
-                  <strong>{money(plan.monthlyPriceMinor, plan.currency)} / мес</strong>
+                  {plan.pricingMode==="PER_SEAT" && plan.seatPriceMinor ? <>
+                    <strong>{money(plan.seatPriceMinor, plan.currency)} / пользователь / мес</strong>
+                    <small>
+                      Сейчас {plan.billedSeats} активн. · к оплате{" "}
+                      {money(plan.checkoutAmountMinor,plan.currency)}
+                    </small>
+                  </>:
+                    <strong>{money(plan.checkoutAmountMinor, plan.currency)} / мес</strong>}
                 </div>
 
                 <ul>
-                  <li>Пользователей: {String(maxUsers ?? "—")}</li>
+                  <li>
+                    Пользователей: {plan.pricingMode==="PER_SEAT"
+                      ?"оплата по активным пользователям"
+                      :String(maxUsers ?? "—")}
+                  </li>
                   <li>Филиалов: {String(maxBranches ?? "—")}</li>
                   <li>Складов: {String(maxWarehouses ?? "—")}</li>
                   <li>Сотрудников / ресурсов: {String(maxResources ?? "—")}</li>
@@ -395,7 +411,7 @@ export default function BillingPage() {
               <span>
                 {current.subscription.cancelAtPeriodEnd
                   ? "Подписка помечена к завершению. Доступ сохраняется до конца периода, автоматических списаний нет."
-                  : "Автоматических списаний пока нет. Для продления можно оплатить текущий тариф на месяц вручную."}
+                  : "Автоматических списаний пока нет. При продлении сумма заново рассчитывается по текущему числу активных пользователей компании."}
               </span>
             </div>
 
