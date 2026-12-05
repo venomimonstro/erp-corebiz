@@ -84,6 +84,7 @@ function draftFromTask(task:TaskDetail):TaskDraft{
 export default function BoardsPage(){
   const searchParams=useSearchParams();
   const requestedProject=searchParams.get("project")??"";
+  const requestedTask=searchParams.get("task")??"";
 
   const [projects,setProjects]=useState<Project[]>([]);
   const [boards,setBoards]=useState<BoardList[]>([]);
@@ -107,15 +108,22 @@ export default function BoardsPage(){
   const [taskSaving,setTaskSaving]=useState(false);
   const [comment,setComment]=useState("");
   const [dependencyId,setDependencyId]=useState("");
+  const [deepLinkOpened,setDeepLinkOpened]=useState(false);
 
   const loadBoards=useCallback(async()=>{
-    const [b,p,labelResult,memberResult]=await Promise.all([
+    const [b,p,labelResult,memberResult,location]=await Promise.all([
       apiRequest<BoardList[]>("/collaboration/task-boards"),
       apiRequest<Project[]>("/projects"),
       apiRequest<Label[]>("/collaboration/labels").catch(()=>[]),
       apiRequest<Member[]>("/collaboration/task-members")
         .then(value=>({ok:true,value}))
-        .catch(()=>({ok:false,value:[] as Member[]}))
+        .catch(()=>({ok:false,value:[] as Member[]})),
+      requestedTask
+        ?apiRequest<{boardId:string;projectId:string|null}>(
+          "/collaboration/tasks/"+encodeURIComponent(requestedTask)+
+          "/board-location"
+        ).catch(()=>null)
+        :Promise.resolve(null)
     ]);
     setBoards(b);
     const activeProjects=p.filter(x=>!["COMPLETED","CANCELLED"].includes(x.status));
@@ -124,7 +132,10 @@ export default function BoardsPage(){
     setMembers(memberResult.value);
     setCanEdit(memberResult.ok);
 
-    if(requestedProject){
+    if(location){
+      if(location.projectId)setProjectId(location.projectId);
+      if(selectedId!==location.boardId)setSelectedId(location.boardId);
+    }else if(requestedProject){
       setProjectId(requestedProject);
       const linked=b.find(x=>x.project_id===requestedProject);
       if(linked&&!selectedId)setSelectedId(linked.id);
@@ -132,7 +143,7 @@ export default function BoardsPage(){
     }else if(!selectedId&&b[0]){
       setSelectedId(b[0].id);
     }
-  },[requestedProject,selectedId]);
+  },[requestedProject,requestedTask,selectedId]);
 
   const loadBoard=useCallback(async(id:string)=>{
     if(!id){setBoard(null);return;}
@@ -156,6 +167,13 @@ export default function BoardsPage(){
       c instanceof Error?c.message:"Не удалось загрузить доску"
     ));
   },[selectedId,loadBoard]);
+
+  useEffect(()=>{
+    if(!requestedTask||deepLinkOpened||!board)return;
+    if(!board.cards.some(card=>card.id===requestedTask))return;
+    setDeepLinkOpened(true);
+    void openTask(requestedTask);
+  },[requestedTask,deepLinkOpened,board]);
 
   const counts=useMemo(()=>{
     if(!board)return {total:0,done:0,overdue:0};
