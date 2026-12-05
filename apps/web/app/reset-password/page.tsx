@@ -44,8 +44,8 @@ export default function ResetPasswordPage() {
     {changed?<p>Пароль изменён. Все прежние сеансы завершены.
       <a href="/login"> Войти с новым паролем</a>.</p>:
       <form className="auth-form" onSubmit={submit}>
-        <label>Пароль (не менее 10 символов)
-          <input type="password" minLength={10} maxLength={200}
+        <label>Пароль (не менее 12 символов)
+          <input type="password" minLength={12} maxLength={200}
             required autoComplete="new-password"
             value={password} onChange={e=>setPassword(e.target.value)}/>
         </label>
