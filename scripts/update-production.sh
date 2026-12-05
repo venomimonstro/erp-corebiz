@@ -20,7 +20,7 @@ if [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
 fi
 
 echo "[update] backup current production database"
-COREBIZ_ENV_FILE="$ENV_FILE" "$ROOT/scripts/backup-production.sh"
+COREBIZ_ENV_FILE="$ENV_FILE" /bin/bash "$ROOT/scripts/backup-production.sh"
 
 echo "[update] fast-forward main"
 git -C "$ROOT" fetch origin main
@@ -70,5 +70,8 @@ if [[ "$ready" -ne 1 ]]; then
   "${DC[@]}" ps >&2 || true
   exit 1
 fi
+
+echo "[update] post-deploy security audit"
+COREBIZ_ENV_FILE="$ENV_FILE" /bin/bash "$ROOT/scripts/security-production-audit.sh"
 
 echo "[update] OK: $SHA"
