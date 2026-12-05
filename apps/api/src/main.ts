@@ -21,8 +21,19 @@ async function bootstrap(): Promise<void> {
     .split(",").map((value) => value.trim()).filter(Boolean);
   app.getHttpAdapter().getInstance().set("trust proxy", proxies);
 
-  app.use(json({ limit: "22mb" }));
-  app.use(urlencoded({ extended: true, limit: "1mb" }));
+  // Ordinary API JSON is intentionally small. Only the legacy migration
+  // ingest route receives the larger base64 allowance required for <=15 MB
+  // CSV/XLSX batches; its service independently validates the decoded size.
+  const regularJson=json({limit:"2mb",strict:true});
+  const migrationJson=json({limit:"22mb",strict:true});
+  app.use((request,response,next)=>{
+    const path=(request.originalUrl||request.url||"").split("?")[0]!;
+    const parser=path==="/api/v1/migration/ingest"
+      ?migrationJson
+      :regularJson;
+    parser(request,response,next);
+  });
+  app.use(urlencoded({ extended: false, limit: "256kb" }));
   app.use(securityHeadersMiddleware);
 
   app.enableCors({
