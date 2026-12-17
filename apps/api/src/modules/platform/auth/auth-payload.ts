@@ -5,7 +5,7 @@ export type LoginPayload = {
   password: string;
   mfaCode?: string;
 };
-export type RegisterPayload = LoginPayload & { companyName: string };
+export type RegisterPayload = LoginPayload & { companyName: string; verticalCode?: unknown };
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -52,7 +52,7 @@ export function parseRegisterPayload(value: unknown): RegisterPayload {
     body.companyName.trim().length > 160) {
     throw new BadRequestException("Проверьте название компании и пароль (от 12 символов)");
   }
-  return { ...input, companyName: body.companyName.trim() };
+  return { ...input, companyName: body.companyName.trim(), verticalCode: body.verticalCode };
 }
 
 export function parseMembershipPayload(value: unknown): string {

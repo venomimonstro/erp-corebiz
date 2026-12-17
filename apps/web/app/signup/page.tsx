@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiRequest } from "../../lib/api";
 
@@ -10,11 +10,29 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [verticalCode, setVerticalCode] = useState("");
+  const [verticals, setVerticals] = useState<{ code: string; title: string }[]>([]);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest<{ code: string; title: string }[]>("/customization/new-company-verticals", {
+      signal: controller.signal,
+      cache: "no-store"
+    }).then((options) => {
+      setVerticals(options);
+      if (options.length === 1) setVerticalCode(options[0]!.code);
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : "Не удалось загрузить виды бизнеса");
+      }
+    });
+    return () => controller.abort();
+  }, []);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!verticalCode) return;
     setError("");
     setPending(true);
 
@@ -27,7 +45,7 @@ export default function SignupPage() {
         };
       }>("/auth/register", {
         method: "POST",
-        body: JSON.stringify({ companyName, email, password })
+        body: JSON.stringify({ companyName, email, password, verticalCode })
       });
       // Registration is committed before email delivery. Failure to send the
       // letter must not roll back an account or strand the user's onboarding.
@@ -96,24 +114,12 @@ export default function SignupPage() {
             <select value={verticalCode}
               onChange={(event) => setVerticalCode(event.target.value)}
               aria-label="Основной вид бизнеса" required>
-              <option value="" disabled>Выберите вашу сферу бизнеса</option>
-              <option value="DANCE_FITNESS">Студия танцев или фитнес</option>
-              <option value="BEAUTY_SALON">Салон красоты</option>
-              <option value="NAIL_SALON">Маникюрная студия</option>
-              <option value="BARBERSHOP">Барбершоп</option>
-              <option value="AUTO_SERVICE">Автосервис</option>
-              <option value="AUTO_PARTS_DISMANTLING">Авторазбор и запчасти</option>
-              <option value="ECOMMERCE_STORE">Свой интернет-магазин</option>
-              <option value="MARKETPLACE_SELLER">Продавец Ozon / Wildberries</option>
-              <option value="RETAIL_STORE">Розничный магазин</option>
-              <option value="OMNICHANNEL_RETAIL">Сеть магазинов + интернет-магазин</option>
-              <option value="WHOLESALE_B2B">Оптовая торговля B2B</option>
-              <option value="WAREHOUSE_3PL">Склад или 3PL</option>
-              <option value="PROFESSIONAL_SERVICES">IT или профессиональные услуги</option>
-              <option value="WEB_STUDIO">Веб-студия</option>
-              <option value="WEB_MARKETING_AGENCY">Digital-агентство</option>
-              <option value="MARKETING_AGENCY">Маркетинговое агентство</option>
-              <option value="GENERAL">Другой вид бизнеса</option>
+              {verticals.length !== 1 && (
+                <option value="" disabled>Выберите вашу сферу бизнеса</option>
+              )}
+              {verticals.map(({ code, title }) => (
+                <option key={code} value={code}>{title}</option>
+              ))}
             </select>
           </label>
 
@@ -142,7 +148,7 @@ export default function SignupPage() {
 
           {error ? <p className="form-error">{error}</p> : null}
 
-          <button disabled={pending} type="submit">
+          <button disabled={pending || !verticalCode} type="submit">
             {pending ? "Создаём…" : "Начать бесплатно"}
           </button>
         </form>

@@ -109,7 +109,8 @@ export default function FirstDayPage(){
           new URLSearchParams(window.location.search).get("vertical");
         setChosen(prev=>prev&&options.some(v=>v.code===prev)?prev:
           requested&&options.some(v=>v.code===requested)?requested:
-            current.verticalCode??"GENERAL");
+            options.find(v=>v.code===current.verticalCode)?.code??
+              options.find(v=>v.code==="GENERAL")?.code??options[0]?.code??"");
       }
       setError(warnings.join(" "));
     }catch(cause){

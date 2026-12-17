@@ -1,3 +1,9 @@
+import { writeBusinessVertical } from "../customization/customization.service";
+import {
+  SALON_VERTICAL,
+  requireSalonVertical,
+  salonOnlyForNewCompanies
+} from "../customization/new-company-vertical";
 import {
   BadRequestException,
   ConflictException,
@@ -33,21 +39,25 @@ export class TenantsService {
 
   async createTenant(
     userId: string,
-    companyName: string
+    companyName: string,
+    verticalCode?: unknown
   ): Promise<{ tenantId: string; membershipId: string; tenantName: string }> {
     const name = companyName.trim();
     if (name.length < 2 || name.length > 160) {
       throw new BadRequestException("Некорректное название компании");
     }
 
+    const salonOnly = salonOnlyForNewCompanies();
+    if (salonOnly) requireSalonVertical(verticalCode);
+
     return this.database.withTransaction(async (client) => {
       const slug = `company-${generateToken().slice(0, 10).toLowerCase()}`;
 
       const tenantResult = await client.query<{ id: string; name: string }>(
-        `INSERT INTO tenant(name, slug)
-         VALUES ($1, $2)
+        `INSERT INTO tenant(name, slug, salon_only_onboarding)
+         VALUES ($1, $2, $3)
          RETURNING id, name`,
-        [name, slug]
+        [name, slug, salonOnly]
       );
 
       const tenant = tenantResult.rows[0];
@@ -64,6 +74,12 @@ export class TenantsService {
 
       const membership = membershipResult.rows[0];
       if (!membership) throw new Error("MEMBERSHIP_CREATE_FAILED");
+
+      if (salonOnly) {
+        await writeBusinessVertical(client, {
+          tenantId: tenant.id, userId, membershipId: membership.id
+        }, SALON_VERTICAL);
+      }
 
       await client.query(
         `INSERT INTO audit_event(

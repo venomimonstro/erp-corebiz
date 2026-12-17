@@ -12,6 +12,8 @@ import {
 import type { ApiSuccess, TenantContext } from "@corebiz/contracts";
 import type { AuthenticatedRequest } from "../auth/auth.types";
 import { RequirePermission } from "../authorization/require-permission.decorator";
+import { Public } from "../auth/public.decorator";
+import { availableBusinessVerticals, salonOnlyForNewCompanies } from "./new-company-vertical";
 import { CustomizationService } from "./customization.service";
 
 @Controller("customization")
@@ -155,11 +157,20 @@ export class CustomizationController {
     };
   }
 
-  @Get("business-verticals")
-  async businessVerticals(): Promise<ApiSuccess<unknown>> {
+  @Public()
+  @Get("new-company-verticals")
+  newCompanyVerticals(): ApiSuccess<unknown> {
     return {
       ok: true,
-      data: this.customization.businessVerticals()
+      data: availableBusinessVerticals(salonOnlyForNewCompanies()).map(({ code, title }) => ({ code, title }))
+    };
+  }
+
+  @Get("business-verticals")
+  async businessVerticals(@Req() request: AuthenticatedRequest): Promise<ApiSuccess<unknown>> {
+    return {
+      ok: true,
+      data: await this.customization.businessVerticals(this.context(request))
     };
   }
 

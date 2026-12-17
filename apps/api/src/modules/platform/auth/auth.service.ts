@@ -1,3 +1,9 @@
+import { writeBusinessVertical } from "../customization/customization.service";
+import {
+  SALON_VERTICAL,
+  requireSalonVertical,
+  salonOnlyForNewCompanies
+} from "../customization/new-company-vertical";
 import {
   ConflictException,
   Injectable,
@@ -19,6 +25,7 @@ type RegisterInput = {
   email: string;
   password: string;
   companyName: string;
+  verticalCode?: unknown;
 };
 
 type LoginInput = {
@@ -51,6 +58,8 @@ export class AuthService {
       throw new BadRequestException("Некорректное название компании");
     }
 
+    const salonOnly = salonOnlyForNewCompanies();
+    if (salonOnly) requireSalonVertical(input.verticalCode);
     this.validatePassword(input.password);
 
     const passwordHash = await hash(input.password, {
@@ -80,10 +89,10 @@ export class AuthService {
           id: string;
           name: string;
         }>(
-          `INSERT INTO tenant(name, slug)
-           VALUES ($1, $2)
+          `INSERT INTO tenant(name, slug, salon_only_onboarding)
+           VALUES ($1, $2, $3)
            RETURNING id, name`,
-          [companyName, slug]
+          [companyName, slug, salonOnly]
         );
 
         const tenant = tenantResult.rows[0];
@@ -103,6 +112,12 @@ export class AuthService {
 
         const membership = membershipResult.rows[0];
         if (!membership) throw new Error("MEMBERSHIP_CREATE_FAILED");
+
+        if (salonOnly) {
+          await writeBusinessVertical(client, {
+            tenantId: tenant.id, userId: user.id, membershipId: membership.id
+          }, SALON_VERTICAL);
+        }
 
         const token = generateToken();
         const sessionId = await this.createSession(

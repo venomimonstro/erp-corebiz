@@ -43,7 +43,10 @@ export class TenantsController {
     tenantName: string;
   }>> {
     const current = request.auth!;
-    const created = await this.tenants.createTenant(current.userId, requiredField(body, "name", 2, 160));
+    const name = requiredField(body, "name", 2, 160);
+    const created = await this.tenants.createTenant(
+      current.userId, name, (body as Record<string, unknown>).verticalCode
+    );
 
     await this.auth.switchTenant(
       current.sessionId,
