@@ -845,9 +845,9 @@ export class DashboardService {
         ),
         client.query<{ count: string }>(
           `SELECT count(*)::text AS count
-           FROM wms_task
+           FROM warehouse_task
            WHERE tenant_id=$1
-             AND status IN ('READY','ASSIGNED','IN_PROGRESS','DONE')`,
+             AND status IN ('OPEN','CLAIMED','COMPLETED')`,
           [context.tenantId]
         ),
         client.query<{ count: string }>(
