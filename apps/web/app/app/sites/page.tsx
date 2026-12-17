@@ -1277,8 +1277,11 @@ function BlockFields({
               const binding = bindings.find(
                 (item) => item.public_key === event.target.value
               );
-              set("bindingId", event.target.value);
-              set("danceBooking", binding?.action === "DANCE_BOOKING");
+              updateBlock(index, {
+                ...c,
+                bindingId: event.target.value,
+                danceBooking: binding?.action === "DANCE_BOOKING"
+              });
             }}
           >
             <option value="">Выберите связку</option>
