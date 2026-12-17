@@ -97,7 +97,7 @@ try {
   for(const [route,heading] of [
     ["/app/start","Настройте бизнес, а не программу"],
     ["/app/settings/team","Сотрудники и приглашения"],
-    ["/app/catalog/products","Товары"],
+    ["/app/catalog/products","Товары и цены"],
     ["/app/inventory/stock","Остатки"],
     ["/app/sites","Сайты"]
   ]) {
