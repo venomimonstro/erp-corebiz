@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   FormEvent,useCallback,useEffect,useMemo,useState
 } from "react";
 import { useSearchParams } from "next/navigation";
@@ -82,6 +83,10 @@ function draftFromTask(task:TaskDetail):TaskDraft{
 }
 
 export default function BoardsPage(){
+  return <Suspense fallback={null}><BoardsWorkspace /></Suspense>;
+}
+
+function BoardsWorkspace(){
   const searchParams=useSearchParams();
   const requestedProject=searchParams.get("project")??"";
   const requestedTask=searchParams.get("task")??"";

@@ -55,18 +55,23 @@ if [[ ! -s "$PLAIN" ]]; then
 fi
 
 DC=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
-"${DC[@]}" up -d postgres redis
+"${DC[@]}" up -d --wait --wait-timeout 120 postgres redis
 
 echo "[restore] verify archive"
-"${DC[@]}" exec -T postgres pg_restore --list < "$PLAIN" >/dev/null
+archive_list="$WORKDIR/archive.list"
+"${DC[@]}" exec -T postgres pg_restore --list < "$PLAIN" > "$archive_list"
+if ! grep -Eq '^;[[:space:]]+dbname: corebiz$' "$archive_list"; then
+  echo "[restore] archive database must be named corebiz" >&2
+  exit 1
+fi
 
 echo "[restore] stop application traffic"
-"${DC[@]}" stop caddy web worker api || true
+"${DC[@]}" stop caddy web worker api
 
 echo "[restore] replace database content"
 "${DC[@]}" exec -T postgres pg_restore \
-  -U corebiz_owner -d corebiz \
-  --clean --if-exists --no-owner --no-privileges --exit-on-error < "$PLAIN"
+  -U corebiz_owner -d postgres \
+  --clean --if-exists --create --exit-on-error < "$PLAIN"
 
 echo "[restore] migrate restored schema to current source"
 "${DC[@]}" run --rm migrate
@@ -76,5 +81,5 @@ echo "[restore] security gates"
 "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz -v ON_ERROR_STOP=1 < "$ROOT/scripts/security_runtime_function_gate.sql"
 "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz -v ON_ERROR_STOP=1 < "$ROOT/scripts/security_tenant_operability_gate.sql"
 
-"${DC[@]}" up -d api worker web caddy
+"${DC[@]}" up -d --wait --wait-timeout 240 api worker web caddy
 echo "[restore] restore completed; run health and business reconciliation checks"

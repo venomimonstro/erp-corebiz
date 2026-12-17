@@ -426,6 +426,10 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
     if(typeof planCode!=="string" || !/^[A-Z0-9_-]{1,80}$/i.test(planCode)){
       throw new BadRequestException("Некорректный тариф");
     }
+    if (process.env.NODE_ENV === "production" &&
+        process.env.COREBIZ_SAAS_BILLING_ENABLED !== "true") {
+      throw new ServiceUnavailableException("Для оплаты тарифа обратитесь к администратору сервиса");
+    }
     const cred=this.platform();
     const row=await this.database.withTenantTransaction(context,async client=>{
       // Serialize pricing and checkout for one tenant. The payment intent is a
@@ -738,8 +742,9 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
     }
     const row=await this.database.query<{cart_id:string;tenant_id:string}>(
       "SELECT r.* FROM corebiz_resolve_public_cart($1) r WHERE corebiz_tenant_is_operational(r.tenant_id)",[cartKey]);
-    if(!row.rows[0])throw new NotFoundException("Корзина не найдена");
-    const intent=await this.database.withTenantTransaction(this.context(row.rows[0].tenant_id),
+    const cart = row.rows[0];
+    if(!cart)throw new NotFoundException("Корзина не найдена");
+    const intent=await this.database.withTenantTransaction(this.context(cart.tenant_id),
       async client=>{
         const r=await client.query<Intent>(
           `SELECT i.* FROM commerce_payment_intent i
@@ -747,7 +752,7 @@ export class CommercePaymentsService implements OnModuleInit, OnModuleDestroy {
              ON c.tenant_id=i.tenant_id AND c.sales_order_id=i.sales_order_id
            WHERE c.tenant_id=$1 AND c.id=$2 AND i.purpose='STOREFRONT'
            ORDER BY i.created_at DESC LIMIT 1`,
-          [row.rows[0].tenant_id,row.rows[0].cart_id]);
+          [cart.tenant_id,cart.cart_id]);
         return r.rows[0]??null;
       });
     if(!intent)return {status:"NOT_STARTED"};

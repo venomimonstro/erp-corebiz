@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppSidebar } from "../../components/app-sidebar";
-import { apiRequest } from "../../lib/api";
+import { AppSidebar } from "../../../components/app-sidebar";
+import { apiRequest } from "../../../lib/api";
 
 type Warehouse = {
   id: string;
@@ -245,6 +245,7 @@ export default function WmsPage() {
   const [balances, setBalances] = useState<LocationBalance[]>([]);
   const [tasks, setTasks] = useState<WmsTask[]>([]);
   const [waves, setWaves] = useState<Wave[]>([]);
+  const [slaPolicies, setSlaPolicies] = useState<SlaPolicy[]>([]);
   const [dispatcher, setDispatcher] = useState<Dispatcher | null>(null);
   const [labor, setLabor] = useState<LaborMetrics | null>(null);
   const [slotting, setSlotting] = useState<SlottingRecommendation[]>([]);

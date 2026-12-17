@@ -93,7 +93,7 @@ export class MarketingController {
       ok: true,
       data: await this.marketing.stats(
         this.context(request),
-        { from, to }
+        { ...(from !== undefined ? {from} : {}), ...(to !== undefined ? {to} : {}) }
       )
     };
   }

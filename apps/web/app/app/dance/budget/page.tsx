@@ -45,7 +45,7 @@ const money=(n:bigint)=>new Intl.NumberFormat("ru-RU",{
 const rubles=(raw:string):bigint|null=>{
   const value=raw.trim().replace(",",".");
   if(!value||!/^\d{1,12}(?:\.\d{1,2})?$/.test(value))return null;
-  const [whole,fract=""]=value.split(".");
+  const [whole="",fract=""]=value.split(".");
   return BigInt(whole)*100n+BigInt(fract.padEnd(2,"0"));
 };
 const fromMinor=(n:string|null):string=>{

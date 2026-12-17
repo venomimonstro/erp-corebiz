@@ -153,9 +153,9 @@ export default function ServiceDeskPage(){
     // save starts a newer refresh while the old one is still running.
     if(generation!==refreshGeneration.current)return;
     const read=<T,>(index:number):T|null=>{
-      const result=results[index];return result.status==="fulfilled"?result.value as T:null;
+      const result=results[index];return result?.status==="fulfilled"?result.value as T:null;
     };
-    const missing=[0,1,2].filter(i=>results[i].status==="rejected");
+    const missing=[0,1,2].filter(i=>results[i]?.status==="rejected");
     if(missing.length){
       setError("Не удалось загрузить основные данные: "+missing.map(i=>readableError((results[i] as PromiseRejectedResult).reason)).join("; "));
     }else setError("");
@@ -255,7 +255,7 @@ export default function ServiceDeskPage(){
       rule.employee_resource_id===employee.id)){
       setError("Правило для этой услуги и специалиста уже существует. Измените его в расширенных настройках.");return;
     }
-    const [integer,fraction=""]=normalized.split(".");
+    const [integer="",fraction=""]=normalized.split(".");
     const minor=(BigInt(integer)*100n+BigInt(fraction.padEnd(2,"0"))).toString();
     await mutate(async()=>{
       await apiRequest("/service/delivery-rules",{
@@ -329,7 +329,7 @@ export default function ServiceDeskPage(){
       // the selected salon resource, not the browser owner's timezone.
       const bookedDay=venueDay(slot.startsAt,
         staff.find(r=>r.id===bookStaff)?.timezone||"Europe/Moscow");
-      const [y,m,d]=bookedDay.split("-").map(Number);
+      const [y = NaN, m = NaN, d = NaN]=bookedDay.split("-").map(Number);
       const monday=weekStart(0);
       const originMonday=Date.UTC(monday.getFullYear(),monday.getMonth(),monday.getDate());
       const targetDay=Date.UTC(y,m-1,d);

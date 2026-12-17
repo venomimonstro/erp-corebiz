@@ -51,6 +51,24 @@ describe("read-only subscription renewal path", () => {
     ))).rejects.toBeInstanceOf(HttpException);
   });
 
+  it("only exempts the exact renewal and subscription endpoints",async()=>{
+    await expect(guard.canActivate(requestContext(
+      "/api/v1/payments/saas/start"
+    ))).resolves.toBe(true);
+    await expect(guard.canActivate(requestContext(
+      "/api/v1/sales/orders?next=/api/v1/billing/current"
+    ))).rejects.toBeInstanceOf(HttpException);
+  });
+
+  it("allows a read-only customer to contact support about a renewal",async()=>{
+    await expect(guard.canActivate(requestContext(
+      "/api/v1/support/tickets"
+    ))).resolves.toBe(true);
+    await expect(guard.canActivate(requestContext(
+      "/api/v1/support/tickets/11111111-1111-4111-8111-111111111111/attachments/upload"
+    ))).rejects.toBeInstanceOf(HttpException);
+  });
+
   it("still blocks unrelated writes",async()=>{
     await expect(guard.canActivate(requestContext(
       "/api/v1/sales/orders"

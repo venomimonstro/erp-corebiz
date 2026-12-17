@@ -50,13 +50,13 @@ pass "RLS, runtime grants and tenant operability gates"
 
 headers="$(mktemp)"
 trap 'rm -f "$headers"' EXIT
-curl --fail --silent --show-error --max-time 10 -D "$headers" -o /dev/null "https://$DOMAIN/"
+curl --noproxy "$DOMAIN" --resolve "$DOMAIN:443:127.0.0.1" --fail --silent --show-error --max-time 10 -D "$headers" -o /dev/null "https://$DOMAIN/"
 grep -qi '^strict-transport-security:' "$headers" || fail "HSTS missing"
 grep -qi '^x-content-type-options:[[:space:]]*nosniff' "$headers" || fail "nosniff missing"
 grep -qi '^x-frame-options:[[:space:]]*DENY' "$headers" || fail "frame protection missing"
 pass "public HTTPS security headers"
 
-curl --fail --silent --show-error --max-time 10   "https://$DOMAIN/api/v1/health/ready" >/dev/null ||
+curl --noproxy "$DOMAIN" --resolve "$DOMAIN:443:127.0.0.1" --fail --silent --show-error --max-time 10   "https://$DOMAIN/api/v1/health/ready" >/dev/null ||
   fail "public readiness failed"
 pass "public API readiness"
 

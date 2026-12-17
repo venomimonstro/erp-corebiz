@@ -83,6 +83,11 @@ BEGIN
       v_owned;
   END IF;
 
+  IF has_table_privilege('corebiz_app', 'public.platform_tenant_suspension',
+                         'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+    RAISE EXCEPTION 'Runtime role has direct access to platform tenant suspensions';
+  END IF;
+
   SELECT string_agg(format('%I.%I',n.nspname,c.relname), ', ' ORDER BY c.relname)
   INTO v_missing_runtime_grants
   FROM pg_catalog.pg_class c
@@ -93,6 +98,7 @@ BEGIN
    AND NOT a.attisdropped
   WHERE n.nspname='public'
     AND c.relkind IN ('r','p')
+    AND c.relname <> 'platform_tenant_suspension'
     AND NOT (
       has_table_privilege('corebiz_app',c.oid,'SELECT')
       AND has_table_privilege('corebiz_app',c.oid,'INSERT')
@@ -141,7 +147,7 @@ BEGIN
       v_unsafe_delete;
   END IF;
 END;
-$;
+$$;
 
 SELECT
   count(*)::integer AS tenant_tables_checked

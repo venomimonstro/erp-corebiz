@@ -6,7 +6,7 @@ release gates.
 
 ## Server baseline
 
-Recommended: a dedicated Debian/Ubuntu VPS with a public IPv4/IPv6 address,
+Recommended: a dedicated Debian 13 or Ubuntu 24.04 LTS VPS with a public IPv4/IPv6 address,
 DNS already pointing the application domain to the server, and inbound TCP
 80/443 open. SSH remains an operator concern and is not modified by the
 installer.
@@ -39,9 +39,12 @@ The installer asks for:
 - TLS/Let's Encrypt email;
 - verified transactional sender;
 - Unisender Go API key;
-- YooKassa shop ID and secret;
-- the YooKassa fiscal VAT code and, when required by the merchant account,
-  taxation-system code. These legal/fiscal values are never guessed.
+- YooKassa settings only if you explicitly set `COREBIZ_SAAS_BILLING_ENABLED=true`
+  for the first install. New installations otherwise use manual renewals.
+
+If installation is interrupted, correct the reported problem and rerun the same
+command from the same checkout. The installer reuses the saved configuration
+and backup key. To deploy a later revision, use the updater.
 
 Internal DB/Redis/session/MFA/channel/payment encryption secrets are generated
 locally with OpenSSL and stored in `infrastructure/.env.production` with mode
@@ -89,11 +92,16 @@ Restore is intentionally destructive and requires an explicit operator guard:
 
 ```bash
 sudo COREBIZ_CONFIRM_RESTORE=YES \
-  bash scripts/restore-production.sh /var/backups/corebiz/corebiz-....dump
+  bash scripts/restore-production.sh /var/backups/corebiz/corebiz-....dump.gpg
 ```
 
-After restore the current migrations and security gates are rerun before
-application traffic resumes.
+Restore replaces the PostgreSQL database and preserves roles' grants from the
+archive. Restore the root-only backup key and application configuration from
+protected storage as well, including the original application encryption keys.
+On a replacement host, provision the stack first so `corebiz_app` exists.
+Run the drill on an isolated host and verify a known record after restore.
+Keep the database archive and checksum away from the production server.
+Back up enabled object storage separately.
 
 ## Attachments
 
@@ -112,18 +120,43 @@ COREBIZ_FILE_SCAN_TOKEN=...
 Production startup fails closed if attachment storage/scanning is enabled but
 the private S3 or malware scanner boundary is incomplete.
 
-## SaaS billing
+## Первый платящий клиент
 
-The production compose enables the existing CoreBiz SaaS payment path.
-A confirmed YooKassa payment extends `tenant_subscription` by one month.
-The launch CoreBiz tariff is calculated per active company user; the checkout
-stores seat count, unit price and final amount as an immutable payment snapshot.
-Payment reconciliation is enabled to recover from lost webhooks.
+1. Клиент регистрирует свою компанию. UUID компании виден оператору на
+   `/platform-operations`. Проверьте UUID и название командой ниже.
+2. Согласуйте тариф и сумму по числу активных пользователей. Проверьте
+   поступление денег вне CoreBiz. Запишите уникальный номер операции без
+   персональных данных и сумму в копейках. Пример для `START` и одного места
+   при цене 150 ₽.
 
-Current billing is a user-initiated monthly renewal. Automatic recurring debit
-requires a separate, provider-approved saved-payment-method/consent lifecycle
-and must not be represented as implemented until sandbox and legal acceptance
-are complete.
+```bash
+sudo bash scripts/manual-subscription.sh plans
+sudo bash scripts/manual-subscription.sh status TENANT_UUID
+sudo bash scripts/manual-subscription.sh record TENANT_UUID START 15000 bank-2026-0001   'Поступление сверено с банковской выпиской'
+```
+
+Команда добавляет месяц к оставшемуся сроку или к текущей дате, если срок
+истёк. Запись в журнале содержит сумму, ссылку на внешнюю операцию, тариф,
+прежний и новый сроки, пользователя сервера и основание. Повтор с тем же
+номером, компанией, тарифом и суммой возвращает исходную запись. Повтор с
+другими данными завершается ошибкой. CoreBiz не выставляет счёт, не списывает
+деньги и не формирует чек за ручную операцию. Клиент проверяет продление в
+`/app/settings/billing`. Для новой компании используется 14-дневный пробный
+период с ещё семью днями льготного доступа. По истечении периода платный
+доступ переходит в режим чтения. Административную приостановку оператор
+снимает отдельно в `/platform-operations`.
+
+## SaaS checkout via YooKassa
+
+A configured YooKassa shop provides customer-initiated monthly checkout,
+including payment status reconciliation. Configure
+`COREBIZ_SAAS_BILLING_ENABLED=true`, `COREBIZ_SAAS_YOOKASSA_SHOP_ID`,
+`COREBIZ_SAAS_YOOKASSA_SECRET`, `COREBIZ_SAAS_FISCAL_VAT_CODE` and, if required,
+`COREBIZ_SAAS_TAX_SYSTEM_CODE` in the protected production env file and apply
+the update. Validate checkout, return, notification, status, and receipts with
+the provider test shop on an isolated instance before connecting the live shop.
+Automatic recurring debit requires a separate implemented and provider-approved
+consent and saved payment method flow.
 
 ## Platform operator bootstrap
 
@@ -146,6 +179,34 @@ sudo bash scripts/platform-operator.sh suspend operator@example.ru \
 Every activation/suspension is written to `platform_operator_audit`, and all
 existing sessions of that account are revoked so the next privileged session
 must authenticate again under the current MFA policy.
+
+## Health and backups
+
+```bash
+curl -fsS https://YOUR_DOMAIN/api/v1/health/ready
+sudo bash scripts/security-production-audit.sh
+sudo systemctl status corebiz-backup.timer
+sudo bash scripts/backup-production.sh
+```
+
+The owner should validate real DNS and certificate issuance, account verification
+and password recovery through Unisender Go, provider sandbox and receipts when
+checkout is enabled, scheduled/off-host backups and an isolated restore before
+offering access from a production VPS.
+
+## Приёмка перед первой продажей
+
+На изолированном стенде с локальными имитациями почтового и платёжного
+провайдеров проверены регистрация с MFA, письмо и одноразовое подтверждение
+почты, выбор тарифа, отмена оплаты, активация после подтверждения и повторная
+доставка уведомления без второго продления. Ручная выдача опирается на внешнее
+подтверждение платежа и записывается в журнал подписки.
+
+Для платежей по кнопке нужен отдельный тестовый магазин ЮKassa. Примите один
+успешный и один отменённый платёж на тестовой площадке, сверьте чек, возврат
+в CoreBiz, результат фоновой сверки и срок подписки. Для запуска на VPS
+проверьте публичный сертификат, исходящую почту и резервную копию с реальным
+расписанием. Рекуррентные списания не входят в этот сценарий.
 
 ## Release acceptance
 

@@ -356,8 +356,8 @@ export function ServiceBusinessSetup({mode="dance"}:{mode?:"dance"|"service"}){
     }
     const duration=Number(ruleDuration);
     const capacity=Number(ruleCapacity);
-    const [sh,sm]=ruleStart.split(":").map(Number);
-    const [eh,em]=ruleEnd.split(":").map(Number);
+    const [sh = NaN, sm = NaN]=ruleStart.split(":").map(Number);
+    const [eh = NaN, em = NaN]=ruleEnd.split(":").map(Number);
     const startMinute=sh*60+sm;
     const endMinute=eh*60+em;
     if(

@@ -761,7 +761,7 @@ export class SalesService {
     );
 
     return this.create(context, {
-      partyId: deal.party_id ?? undefined,
+      ...(deal.party_id != null ? {partyId: deal.party_id} : {}),
       responsibleMembershipId:
         deal.responsible_membership_id ?? context.membershipId,
       sourceDealId: deal.id,
@@ -923,7 +923,7 @@ export class SalesService {
     const allowedMembershipIds=
       await this.authorization.membershipIdsForScope(context,scope);
     return this.inventory.reserveOrder(context, {
-      orderId,warehouseId,idempotencyKey,allowedMembershipIds
+      orderId,...(warehouseId !== undefined ? {warehouseId} : {}),idempotencyKey,allowedMembershipIds
     });
   }
 

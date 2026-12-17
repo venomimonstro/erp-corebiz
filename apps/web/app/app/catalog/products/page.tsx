@@ -37,7 +37,7 @@ function toMinor(input:string):string{
   const normalized=input.trim().replace(",",".").replace(/\s+/g,"");
   if(!/^\d{1,14}(?:\.\d{1,2})?$/.test(normalized))
     throw new Error("Цена должна быть числом, например 2500,50");
-  const [whole,decimal=""]=normalized.split(".");
+  const [whole="",decimal=""]=normalized.split(".");
   const minor=BigInt(whole)*100n+BigInt(decimal.padEnd(2,"0"));
   if(minor>9223372036854775807n)throw new Error("Слишком большая сумма");
   return String(minor);

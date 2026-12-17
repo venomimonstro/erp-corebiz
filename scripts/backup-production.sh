@@ -34,8 +34,8 @@ fi
 
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
-STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-SHA="$(git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
+STAMP="$(date -u +%Y%m%dT%H%M%S.%NZ)"
+SHA="$(git -c safe.directory="$ROOT" -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 PLAIN="$BACKUP_DIR/.corebiz-${STAMP}-${SHA}.dump.partial"
 TARGET="$BACKUP_DIR/corebiz-${STAMP}-${SHA}.dump.gpg"
 ENC_TMP="${TARGET}.partial"
@@ -78,7 +78,7 @@ gpg --batch --quiet --pinentry-mode loopback \
     pg_restore --list >/dev/null
 
 mv "$ENC_TMP" "$TARGET"
-sha256sum "$TARGET" > "$TARGET.sha256"
+(cd "$BACKUP_DIR" && sha256sum "$(basename "$TARGET")") > "$TARGET.sha256"
 printf 'created_at=%s\nrelease=%s\nencrypted=gpg-aes256\n' "$STAMP" "$SHA" > "$TARGET.meta"
 chmod 600 "$TARGET" "$TARGET.sha256" "$TARGET.meta"
 

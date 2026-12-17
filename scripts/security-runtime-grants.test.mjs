@@ -22,11 +22,18 @@ test("runtime grant list covers each security release gate entrypoint", async ()
     resolve(root, "infrastructure/postgres/120_runtime_function_grants.sql"),
     "utf8"
   );
+  const workerGrant = await readFile(
+    resolve(root, "infrastructure/postgres/282_worker_tenant_export_grant.sql"),
+    "utf8"
+  );
   const gate = await readFile(
     resolve(root, "scripts/security_runtime_function_gate.sql"),
     "utf8"
   );
   const granted = allowlist(migration, "v_whitelist");
+  assert.match(workerGrant, /GRANT EXECUTE ON FUNCTION corebiz_claim_tenant_export_job\(\) TO corebiz_app/);
+  assert.doesNotMatch(workerGrant, /TO\s+PUBLIC\b/i);
+  granted.add("corebiz_claim_tenant_export_job");
   const required = allowlist(gate, "v_list");
 
   assert.ok(required.size >= 15, "gate must cover all public and auth entrypoints");

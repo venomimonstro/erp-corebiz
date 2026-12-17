@@ -682,8 +682,8 @@ export class ResourcesService {
           input.startsWorking,context.membershipId]);
       await this.audit(client,context,"service.schedule_two_by_two",
         "service_resource",resourceId,
-        {date,days:input.days,blockedDays:off.rowCount,timezone});
-      return {days:input.days,blockedDays:off.rowCount,timezone};
+        {date,days:input.days,blockedDays:off.rowCount ?? 0,timezone});
+      return {days:input.days,blockedDays:off.rowCount ?? 0,timezone};
     });
   }
 

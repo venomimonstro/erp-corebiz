@@ -473,8 +473,8 @@ export class SiteFormsService {
       if(row.action==="CRM_LEAD"){
         const customer=await this.parties.create(context,{
           displayName:payload.name,
-          phone:payload.phone??undefined,
-          email:payload.email??undefined,
+          ...(payload.phone != null ? {phone: payload.phone} : {}),
+          ...(payload.email != null ? {email: payload.email} : {}),
           responsibleMembershipId:responsible,
           idempotencyKey:"site-submission-party:"+existing.id
         });
@@ -483,8 +483,8 @@ export class SiteFormsService {
           title:"Заявка с сайта — "+payload.name,
           partyId:customer.id,
           responsibleMembershipId:responsible,
-          pipelineId:typeof row.config.pipelineId==="string"?row.config.pipelineId:undefined,
-          stageId:typeof row.config.stageId==="string"?row.config.stageId:undefined,
+          ...(typeof row.config.pipelineId === "string" ? {pipelineId: row.config.pipelineId} : {}),
+          ...(typeof row.config.stageId === "string" ? {stageId: row.config.stageId} : {}),
           source:"SITE_FORM"
         });
 
@@ -528,8 +528,8 @@ export class SiteFormsService {
 
         const parent=await this.parties.create(context,{
           displayName:payload.name,
-          phone:payload.phone??undefined,
-          email:payload.email??undefined,
+          ...(payload.phone != null ? {phone: payload.phone} : {}),
+          ...(payload.email != null ? {email: payload.email} : {}),
           responsibleMembershipId:responsible,
           idempotencyKey:"dance-public-parent:"+existing.id,
           deduplicateContacts:true
@@ -571,7 +571,7 @@ export class SiteFormsService {
               ]
             );
 
-            if(found.rowCount>1){
+            if((found.rowCount ?? 0)>1){
               throw new ConflictException(
                 "Найдено несколько карточек ребёнка; требуется объединение дублей"
               );
@@ -653,15 +653,15 @@ export class SiteFormsService {
         resourceIds:requestedResource?[requestedResource]:resourceIds,
         startsAt:startsAt.toISOString(),
         source:"PUBLIC_SITE",
-        notes:payload.message??undefined,
+        ...(payload.message != null ? {notes: payload.message} : {}),
         idempotencyKey:"site-submission:"+existing.id
       });
 
       try {
         const customer=await this.parties.create(context,{
           displayName:payload.name,
-          phone:payload.phone??undefined,
-          email:payload.email??undefined,
+          ...(payload.phone != null ? {phone: payload.phone} : {}),
+          ...(payload.email != null ? {email: payload.email} : {}),
           responsibleMembershipId:responsible,
           idempotencyKey:"site-submission-party:"+existing.id
         });

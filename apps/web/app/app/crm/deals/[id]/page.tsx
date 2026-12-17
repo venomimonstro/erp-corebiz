@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, use, useCallback, useEffect, useMemo, useState } from "react";
 import { AppSidebar } from "../../../../../components/app-sidebar";
 import { apiRequest } from "../../../../../lib/api";
 
@@ -26,8 +26,9 @@ function when(value?:string|null){
 }
 
 export default function DealWorkspacePage({
-  params
-}:{params:{id:string}}){
+  params: routeParams
+}:{params:Promise<{id:string}>}){
+  const params = use(routeParams);
   const [data,setData]=useState<DealWorkspace|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");

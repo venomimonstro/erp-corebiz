@@ -231,8 +231,8 @@ export default function ResourcesPage(){
       setError("Выберите хотя бы один рабочий день");
       return;
     }
-    const [sh,sm]=scheduleStart.split(":").map(Number);
-    const [eh,em]=scheduleEnd.split(":").map(Number);
+    const [sh = NaN, sm = NaN]=scheduleStart.split(":").map(Number);
+    const [eh = NaN, em = NaN]=scheduleEnd.split(":").map(Number);
     const startMinute=sh*60+sm;
     const endMinute=eh*60+em;
     if(

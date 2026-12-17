@@ -17,7 +17,8 @@ export class CatalogController {
     @Query("q") query?:string
   ):Promise<ApiSuccess<unknown>>{
     return {ok:true,data:await this.catalog.page(this.context(request),{
-      limit:limit===undefined?100:Number(limit),cursor,query
+      limit:limit===undefined?100:Number(limit),
+      ...(cursor !== undefined ? {cursor} : {}), ...(query !== undefined ? {query} : {})
     })};
   }
 

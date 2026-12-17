@@ -26,7 +26,7 @@ function scaled(value:string,scale:number){
   const cleaned=value.trim().replace(",",".");
   if(!/^\d{1,12}(?:\.\d{1,3})?$/.test(cleaned))
     throw new Error("Введите положительное число без лишних символов");
-  const [a,b=""]=cleaned.split(".");
+  const [a="",b=""]=cleaned.split(".");
   const digits=String(scale).length-1;
   if(b.length>digits)throw new Error("Слишком много знаков после запятой");
   const x=BigInt(a)*BigInt(scale)+BigInt(b.padEnd(digits,"0"));

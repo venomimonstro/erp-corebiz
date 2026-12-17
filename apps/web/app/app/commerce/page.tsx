@@ -91,7 +91,7 @@ export default function CommerceDecisionsPage() {
       setError("Укажите срок поставки 1–180 дней, период заказа 1–90 и неотрицательную минимальную партию.");
       return;
     }
-    const [whole,decimal=""]=text.split(".");
+    const [whole="",decimal=""]=text.split(".");
     const batch=(BigInt(whole)*1000n+BigInt(decimal.padEnd(3,"0"))).toString();
     setSaving(true);setError("");setNotice("");
     try{

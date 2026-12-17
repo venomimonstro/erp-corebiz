@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AppSidebar } from "../../../components/app-sidebar";
-import { apiRequest } from "../../../lib/api";
+import { AppSidebar } from "../../../../components/app-sidebar";
+import { apiRequest } from "../../../../lib/api";
 
 type Contract = {
   id: string;

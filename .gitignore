@@ -11,3 +11,4 @@ infrastructure/.env.production
 .DS_Store
 .idea
 .vscode
+*.tsbuildinfo

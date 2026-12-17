@@ -271,7 +271,7 @@ export class WmsInboundService {
         NO_SHOW:["SCHEDULED"],
         CANCEL:["SCHEDULED","CHECKED_IN"]
       };
-      if(!allowed[action].includes(row.status)){
+      if(!allowed[action]?.includes(row.status)){
         throw new ConflictException("Недопустимый переход dock appointment");
       }
 

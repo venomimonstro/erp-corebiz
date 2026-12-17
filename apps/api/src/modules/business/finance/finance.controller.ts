@@ -171,7 +171,7 @@ export class FinanceController {
       ok: true,
       data: await this.finance.cashForecast(
         this.context(request),
-        { days: parsed }
+        parsed === undefined ? {} : { days: parsed }
       )
     };
   }

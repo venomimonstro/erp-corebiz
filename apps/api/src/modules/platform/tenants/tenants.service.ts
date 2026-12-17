@@ -69,7 +69,7 @@ export class TenantsService {
         `INSERT INTO audit_event(
            tenant_id, actor_user_id, actor_membership_id,
            action, resource_type, resource_id
-         ) VALUES ($1, $2, $3, 'tenant.created', 'tenant', $1::text)`,
+         ) VALUES ($1, $2, $3, 'tenant.created', 'tenant', $1::uuid::text)`,
         [tenant.id, userId, membership.id]
       );
 

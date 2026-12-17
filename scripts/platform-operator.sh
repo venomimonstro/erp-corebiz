@@ -31,11 +31,11 @@ if ! docker compose version >/dev/null 2>&1; then
 fi
 
 DC=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
-"${DC[@]}" up -d postgres >/dev/null
 
 if [[ "$ACTION" == "activate" ]]; then
   USER_ID="$(
-    "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz       -X -qAt -v ON_ERROR_STOP=1 -v operator_email="$EMAIL"       -c "SELECT u.id
+    "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz       -X -qAt -v ON_ERROR_STOP=1 -v operator_email="$EMAIL"       -f /dev/stdin <<'SQL'
+SELECT u.id
           FROM app_user u
           WHERE lower(u.email)=lower(:'operator_email')
             AND u.status='ACTIVE'
@@ -44,7 +44,8 @@ if [[ "$ACTION" == "activate" ]]; then
               SELECT 1 FROM user_mfa m
               WHERE m.user_id=u.id AND m.status='ACTIVE'
             )
-          LIMIT 1"
+          LIMIT 1;
+SQL
   )"
   if [[ ! "$USER_ID" =~ ^[0-9a-fA-F-]{36}$ ]]; then
     echo "[operator] activation blocked: account must be ACTIVE, email-verified and have ACTIVE MFA" >&2
@@ -54,9 +55,11 @@ if [[ "$ACTION" == "activate" ]]; then
   AUDIT_ACTION="ACTIVATE"
 else
   USER_ID="$(
-    "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz       -X -qAt -v ON_ERROR_STOP=1 -v operator_email="$EMAIL"       -c "SELECT id FROM app_user
+    "${DC[@]}" exec -T postgres psql -U corebiz_owner -d corebiz       -X -qAt -v ON_ERROR_STOP=1 -v operator_email="$EMAIL"       -f /dev/stdin <<'SQL'
+SELECT id FROM app_user
           WHERE lower(email)=lower(:'operator_email')
-          LIMIT 1"
+          LIMIT 1;
+SQL
   )"
   if [[ ! "$USER_ID" =~ ^[0-9a-fA-F-]{36}$ ]]; then
     echo "[operator] account not found" >&2

@@ -12,11 +12,11 @@ x-app-environment: &app-environment
   COREBIZ_UNISENDER_GO_KEY: ${COREBIZ_UNISENDER_GO_KEY}
   COREBIZ_EMAIL_SENDER: ${COREBIZ_EMAIL_SENDER}
   COREBIZ_UNISENDER_WEBHOOK_AUTH: ${COREBIZ_UNISENDER_WEBHOOK_AUTH}
-  COREBIZ_SAAS_BILLING_ENABLED: "true"
-  COREBIZ_SAAS_YOOKASSA_SHOP_ID: ${COREBIZ_SAAS_YOOKASSA_SHOP_ID}
-  COREBIZ_SAAS_YOOKASSA_SECRET: ${COREBIZ_SAAS_YOOKASSA_SECRET}
-  COREBIZ_SAAS_FISCAL_ENABLED: "true"
-  COREBIZ_SAAS_FISCAL_VAT_CODE: ${COREBIZ_SAAS_FISCAL_VAT_CODE}
+  COREBIZ_SAAS_BILLING_ENABLED: ${COREBIZ_SAAS_BILLING_ENABLED:-true}
+  COREBIZ_SAAS_YOOKASSA_SHOP_ID: ${COREBIZ_SAAS_YOOKASSA_SHOP_ID:-}
+  COREBIZ_SAAS_YOOKASSA_SECRET: ${COREBIZ_SAAS_YOOKASSA_SECRET:-}
+  COREBIZ_SAAS_FISCAL_ENABLED: ${COREBIZ_SAAS_BILLING_ENABLED:-true}
+  COREBIZ_SAAS_FISCAL_VAT_CODE: ${COREBIZ_SAAS_FISCAL_VAT_CODE:-}
   COREBIZ_SAAS_TAX_SYSTEM_CODE: ${COREBIZ_SAAS_TAX_SYSTEM_CODE:-}
   COREBIZ_PAYMENT_RETURN_ORIGIN: https://${COREBIZ_DOMAIN}
   COREBIZ_PAYMENT_ENCRYPTION_KEY: ${COREBIZ_PAYMENT_ENCRYPTION_KEY}
@@ -58,7 +58,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U corebiz_owner -d corebiz"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U corebiz_owner -d corebiz"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -144,6 +144,7 @@ services:
         condition: service_completed_successfully
     networks:
       - backend
+      - edge
 
   worker:
     <<: *app-hardening
@@ -162,6 +163,7 @@ services:
         condition: service_healthy
     networks:
       - backend
+      - edge
 
   web:
     <<: *app-hardening
@@ -180,10 +182,10 @@ services:
       COREBIZ_API_PROXY_ORIGIN: http://api:4000
       API_INTERNAL_URL: http://api:4000/api/v1
     command:
-      - pnpm
-      - --dir
-      - apps/web
+      - node
+      - apps/web/node_modules/next/dist/bin/next
       - start
+      - apps/web
       - --hostname
       - 0.0.0.0
       - --port

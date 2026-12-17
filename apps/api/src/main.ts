@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
-import { json, urlencoded } from "express";
+import { json, urlencoded, type Request, type Response, type NextFunction } from "express";
 import { AppModule } from "./app.module";
 import { getEnv } from "./infrastructure/config/env";
 import { ApiExceptionFilter } from "./infrastructure/http/api-exception.filter";
@@ -26,7 +26,7 @@ async function bootstrap(): Promise<void> {
   // CSV/XLSX batches; its service independently validates the decoded size.
   const regularJson=json({limit:"2mb",strict:true});
   const migrationJson=json({limit:"22mb",strict:true});
-  app.use((request,response,next)=>{
+  app.use((request: Request, response: Response, next: NextFunction)=>{
     const path=(request.originalUrl||request.url||"").split("?")[0]!;
     const parser=path==="/api/v1/migration/ingest"
       ?migrationJson

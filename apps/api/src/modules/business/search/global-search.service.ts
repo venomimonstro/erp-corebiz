@@ -75,7 +75,7 @@ export class GlobalSearchService {
         const wildcard=effective.get("*");
         if(!exact)return wildcard??null;
         if(!wildcard)return exact;
-        return rank[exact]>=rank[wildcard]?exact:wildcard;
+        return (rank[exact] ?? 0)>=(rank[wildcard] ?? 0)?exact:wildcard;
       };
       const allowed=(code:string)=>scope(code)!==null;
       const scopedMembers=async(code:string):Promise<string[]|null>=>{

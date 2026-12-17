@@ -9,6 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { smokeTotp } from "./smoke-totp.mjs";
 
 if (process.env.COREBIZ_CONFIRM_DISPOSABLE_DB !== "YES") {
   throw new Error("BLOCKED: a disposable DB must be explicitly confirmed");
@@ -16,9 +17,10 @@ if (process.env.COREBIZ_CONFIRM_DISPOSABLE_DB !== "YES") {
 const raw = process.env.COREBIZ_SMOKE_WEB_URL;
 if (!raw) throw new Error("BLOCKED: COREBIZ_SMOKE_WEB_URL required");
 const url = new URL(raw);
-if (url.protocol !== "http:" ||
-    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-  throw new Error("BLOCKED: browser smoke tests require local HTTP only");
+if (!["http:", "https:"].includes(url.protocol) ||
+    !["localhost", "127.0.0.1", "[::1]", "corebiz.localhost"].includes(url.hostname) ||
+    url.username || url.password) {
+  throw new Error("BLOCKED: browser smoke tests require a loopback URL");
 }
 
 const { chromium } = await import("playwright").catch(() => {
@@ -27,19 +29,42 @@ const { chromium } = await import("playwright").catch(() => {
 
 let browser;
 try {
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.COREBIZ_CHROMIUM_CERT_PIN
+      ? {args: ["--ignore-certificate-errors-spki-list=" + process.env.COREBIZ_CHROMIUM_CERT_PIN]}
+      : {}),
+    ...(process.env.COREBIZ_CHROMIUM_PATH
+      ? {executablePath: process.env.COREBIZ_CHROMIUM_PATH}
+      : {})
+  });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const email = "ui-smoke-" + randomUUID() + "@example.invalid";
   const password = "SmokeUser-" + randomUUID();
 
-  await page.goto(new URL("/signup", url).href, { waitUntil: "domcontentloaded" });
+  await page.goto(url.href, { waitUntil: "domcontentloaded" });
+  await page.getByRole("link", {name: "Создать компанию", exact: true}).click();
   await page.getByLabel("Компания").fill("Test Browser Company");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Пароль").fill(password);
   // Signup now requires a business vertical, and routes to /app/start.
   await page.getByLabel("Основной вид бизнеса").selectOption("ECOMMERCE_STORE");
+  const signupResponse = page.waitForResponse(response =>
+    response.url().endsWith("/api/v1/auth/register") && response.request().method() === "POST"
+  );
   await page.getByRole("button", { name: "Начать бесплатно" }).click();
-  await page.waitForURL("**/app/start", { timeout: 20000 });
+  assert.equal((await signupResponse).status(), 201, "browser registration");
+  await page.waitForURL(target => target.pathname === "/app/settings/security" &&
+    target.searchParams.get("setup") === "mfa", {timeout: 20000});
+  await page.getByRole("button", {name:"Настроить двухфакторную защиту"}).click();
+  const secret = await page.locator("p").filter({hasText:"Секрет:"}).locator("code").textContent();
+  assert.ok(secret);
+  await page.getByLabel("Код из приложения").fill(smokeTotp(secret));
+  await page.getByRole("button", {name:"Подтвердить и включить"}).click();
+  const codes = await page.locator(".success-banner pre").textContent();
+  assert.ok(codes);
+  await page.getByRole("button", {name:"Я сохранил коды · продолжить"}).click();
+  await page.waitForURL(target => target.pathname === "/app/start", { timeout: 20000 });
   await page.getByRole("heading", {
     name:"Настройте бизнес, а не программу"
   }).waitFor();
@@ -52,8 +77,12 @@ try {
   await profile.selectOption("service");
   assert.equal(await profile.inputValue(), "service");
   await page.reload({ waitUntil: "domcontentloaded" });
-  assert.equal(await page.getByLabel("Показывать разделы для").inputValue(), "service",
-    "business menu must persist across reloads");
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll("label")).some(label =>
+      label.textContent?.includes("Показывать разделы для") &&
+      label.querySelector("select")?.value === "service"
+    )
+  );
 
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.getByRole("button", { name: "Открыть меню" });
@@ -85,6 +114,8 @@ try {
   await page.goto(new URL("/login", url).href, { waitUntil: "domcontentloaded" });
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Пароль").fill(password);
+  await page.getByRole("button", { name: "Войти" }).click();
+  await page.getByLabel("Код двухфакторной защиты").fill(codes.split("\n")[0]);
   await page.getByRole("button", { name: "Войти" }).click();
   await page.waitForURL("**/app", { timeout: 20000 });
   await page.getByRole("heading", { name: "Сегодня" }).waitFor();

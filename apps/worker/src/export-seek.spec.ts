@@ -33,9 +33,13 @@ test("million-SKU inventory export seeks composite PK and never uses OFFSET",asy
   assert.equal(dataQueries.length,2);
   assert.ok(dataQueries.every(call=>call.sql.includes("tenant_id=$1")));
   assert.ok(dataQueries.every(call=>!call.sql.includes("OFFSET")));
-  assert.ok(dataQueries[1].sql.includes('"warehouse_id","sku_id")>('));
-  assert.deepEqual(dataQueries[1].params.slice(2),[
-    rows[4999].warehouse_id,rows[4999].sku_id
+  const secondPage = dataQueries[1];
+  const previousLastRow = rows[4999];
+  assert.ok(secondPage);
+  assert.ok(previousLastRow);
+  assert.ok(secondPage.sql.includes('"warehouse_id","sku_id")>('));
+  assert.deepEqual(secondPage.params.slice(2),[
+    previousLastRow.warehouse_id,previousLastRow.sku_id
   ]);
   assert.ok(output.every(item=>item.tenant_id===tenant));
 });

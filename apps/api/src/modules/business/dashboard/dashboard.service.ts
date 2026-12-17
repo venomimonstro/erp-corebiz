@@ -1449,7 +1449,7 @@ export class DashboardService {
         ];
       }
 
-      const milestones = definitions[profile] ?? definitions.GENERAL;
+      const milestones = definitions[profile] ?? definitions.GENERAL ?? [];
       const firstValueDone = milestones.some(
         (item) => item.firstValue && item.done
       );

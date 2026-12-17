@@ -1,6 +1,6 @@
 "use client";
 
-import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from "react";
+import { PointerEvent as ReactPointerEvent, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AppSidebar } from "../../../components/app-sidebar";
 import { apiRequest } from "../../../lib/api";
@@ -33,6 +33,10 @@ function defaults(kind:ElementKind){
 }
 
 export default function WhiteboardsPage(){
+  return <Suspense fallback={null}><WhiteboardsWorkspace /></Suspense>;
+}
+
+function WhiteboardsWorkspace(){
   const searchParams=useSearchParams();
   const requestedProject=searchParams.get("project")??"";
   const [projects,setProjects]=useState<Project[]>([]);

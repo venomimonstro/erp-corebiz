@@ -59,7 +59,7 @@ export class AttributionController {
       ok: true,
       data: await this.attribution.attribution(
         this.context(request),
-        { model, from, to }
+        { model, ...(from !== undefined ? {from} : {}), ...(to !== undefined ? {to} : {}) }
       )
     };
   }

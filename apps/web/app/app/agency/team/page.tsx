@@ -22,7 +22,7 @@ function minor(value:string){
   const parsed=value.trim().replace(",",".");
   if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(parsed))
     throw new Error("Ставка должна быть положительной суммой, максимум 2 знака после запятой");
-  const [whole,fraction=""]=parsed.split(".");
+  const [whole="",fraction=""]=parsed.split(".");
   return (BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"))).toString();
 }
 function rub(minorValue:string|null) {

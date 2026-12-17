@@ -733,7 +733,7 @@ export class InventoryService {
       reservedMilli:BigInt(row.reserved_milli),
       requestedMilli:input.quantityMilli,
       configuredSafetyMilli:BigInt(row.safety_stock_milli),
-      inheritedSafetyMilli:input.safetyStockMilli,
+      ...(input.safetyStockMilli !== undefined ? {inheritedSafetyMilli: input.safetyStockMilli} : {}),
       enabled:row.policy_enabled
     });
 
@@ -2707,8 +2707,8 @@ export class InventoryService {
           reservedDelta:0n,
           movementType:this.ownerPhysicalMovementType(input.movementType),
           sourceType:input.sourceType??"INVENTORY",
-          sourceId:input.sourceId,
-          sourceLineId:input.sourceLineId,
+          ...(input.sourceId !== undefined ? {sourceId: input.sourceId} : {}),
+          ...(input.sourceLineId !== undefined ? {sourceLineId: input.sourceLineId} : {}),
           idempotencyKey:"owner-movement:"+input.idempotencyKey
         }
       );

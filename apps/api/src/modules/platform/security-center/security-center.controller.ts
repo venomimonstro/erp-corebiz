@@ -30,13 +30,13 @@ export class SecurityCenterController {
     return {
       ok: true,
       data: await this.security.audit(this.context(request), {
-        action,
-        resourceType,
-        resourceId,
-        actorMembershipId,
-        from,
-        to,
-        limit: limit ? Number(limit) : undefined
+        ...(action !== undefined ? {action} : {}),
+        ...(resourceType !== undefined ? {resourceType} : {}),
+        ...(resourceId !== undefined ? {resourceId} : {}),
+        ...(actorMembershipId !== undefined ? {actorMembershipId} : {}),
+        ...(from !== undefined ? {from} : {}),
+        ...(to !== undefined ? {to} : {}),
+        ...(limit ? {limit: Number(limit)} : {})
       })
     };
   }

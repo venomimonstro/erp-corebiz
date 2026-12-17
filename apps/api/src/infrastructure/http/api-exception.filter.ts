@@ -40,13 +40,15 @@ export class ApiExceptionFilter implements ExceptionFilter {
             ? "Внутренняя ошибка сервиса"
             : "Запрос не выполнен";
 
+    const publicCode = status < 500 && raw && typeof raw === "object" &&
+      "code" in raw && typeof raw.code === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(raw.code)
+      ? raw.code : undefined;
     const body: ApiError = {
       ok: false,
       error: {
-        code:
-          exception instanceof HttpException
-            ? `HTTP_${status}`
-            : "INTERNAL_ERROR",
+        code: publicCode ?? (exception instanceof HttpException
+          ? `HTTP_${status}`
+          : "INTERNAL_ERROR"),
         message,
         ...(request.traceId ? { traceId: request.traceId } : {})
       }

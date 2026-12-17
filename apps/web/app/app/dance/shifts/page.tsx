@@ -61,7 +61,7 @@ export default function DanceShifts(){
     });
   },[start,days]);
   const minute=(x:string)=>{
-    const [h,m]=x.split(":").map(Number);
+    const [h = NaN, m = NaN]=x.split(":").map(Number);
     return Number.isInteger(h)&&Number.isInteger(m)?h*60+m:NaN;
   };
   async function apply(){

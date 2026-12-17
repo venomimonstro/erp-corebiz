@@ -37,7 +37,8 @@ export class ChannelsController {
   ):Promise<ApiSuccess<unknown>>{
     return {ok:true,data:await this.hub.searchMappings(
       this.context(request),{
-        connectionId,query,limit:limit===undefined?50:Number(limit)
+        ...(connectionId !== undefined ? {connectionId} : {}), ...(query !== undefined ? {query} : {}),
+         limit:limit===undefined?50:Number(limit)
       }
     )};
   }
@@ -142,7 +143,8 @@ export class ChannelsController {
     return {ok:true,data:await this.channels.createMarketplaceConnection(
       this.context(request),{
         provider:"YANDEX_MARKET",name:body.name,apiKey:body.apiKey,
-        businessId:body.businessId,hasWarehouseGroups:body.hasWarehouseGroups
+        businessId:body.businessId,
+         ...(body.hasWarehouseGroups !== undefined ? {hasWarehouseGroups: body.hasWarehouseGroups} : {})
       })};
   }
 

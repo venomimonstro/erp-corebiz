@@ -35,7 +35,7 @@ export class StorefrontController{
     @Query("limit") limit?:string
   ):Promise<ApiSuccess<unknown>>{
     const n=limit===undefined?24:Number(limit);
-    return {ok:true,data:await this.storefront.catalog(code,{cursor,q,limit:n})};
+    return {ok:true,data:await this.storefront.catalog(code,{...(cursor !== undefined ? {cursor} : {}), ...(q !== undefined ? {q} : {}), limit:n})};
   }
 
   @Public()

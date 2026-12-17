@@ -243,7 +243,7 @@ export class RetailNetworkService {
     // Sales order already has a deterministic idempotency fingerprint.
     // Every retry uses the same scope/lines, even after a process crash.
     const order=await this.sales.create(ctx,{
-      partyId:input.partyId,currency:"RUB",
+      ...(input.partyId !== undefined ? {partyId: input.partyId} : {}),currency:"RUB",
       notes:input.channel==="COUNTER"?"Продажа в торговой точке, оплата ожидается":
         "Самовывоз из торговой точки, оплата ожидается",
       idempotencyKey:scopedKey,

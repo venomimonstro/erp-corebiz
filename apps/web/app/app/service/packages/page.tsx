@@ -420,8 +420,8 @@ export default function ServicePackagesPage(){
                       </div>
                       <fieldset className="studio-weekdays"><legend>Дни</legend>{DAYS.map(([day,label])=><button key={day} type="button" className={rule.weekdays.includes(Number(day))?"active":""} onClick={()=>toggleRuleDay(index,Number(day))}>{label}</button>)}</fieldset>
                       <div className="package-time-row">
-                        <label><span>С</span><input type="time" value={time(rule.startMinute)} onChange={e=>{const [h,m]=e.target.value.split(":").map(Number);updateRule(index,{startMinute:h*60+m});}}/></label>
-                        <label><span>До</span><input type="time" value={time(rule.endMinute===1440?1439:rule.endMinute)} onChange={e=>{const [h,m]=e.target.value.split(":").map(Number);updateRule(index,{endMinute:h*60+m});}}/></label>
+                        <label><span>С</span><input type="time" value={time(rule.startMinute)} onChange={e=>{const [h = NaN, m = NaN]=e.target.value.split(":").map(Number);updateRule(index,{startMinute:h*60+m});}}/></label>
+                        <label><span>До</span><input type="time" value={time(rule.endMinute===1440?1439:rule.endMinute)} onChange={e=>{const [h = NaN, m = NaN]=e.target.value.split(":").map(Number);updateRule(index,{endMinute:h*60+m});}}/></label>
                       </div>
                     </article>
                   ))}

@@ -20,7 +20,7 @@ type PublishJob={
 
 function credentials(ciphertext:string):Record<string,unknown>{
   const [version,iv,tag,body]=ciphertext.split(".");
-  if(!["v1","v2"].includes(version)||!iv||!tag||!body)
+  if((version !== "v1" && version !== "v2")||!iv||!tag||!body)
     throw new Error("CHANNEL_CREDENTIAL_FORMAT");
   const secret=version==="v2"
     ?process.env.CHANNEL_ENCRYPTION_KEY?.trim()

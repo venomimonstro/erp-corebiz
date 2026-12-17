@@ -260,10 +260,9 @@ export default function AppHomePage() {
 
   const currentNiche=context?.verticalCode?nicheHome[context.verticalCode]:null;
 
-  const workspaceCopy = context
-    ? (workspaceLabels[(member?.workspace??context.workspace)
-          as keyof typeof workspaceLabels]??workspaceLabels.VIEWER)
-    : workspaceLabels.VIEWER;
+  const workspace = member?.workspace ?? context?.workspace;
+  const workspaceCopy =
+    workspaceLabels[workspace as keyof typeof workspaceLabels] ?? workspaceLabels.VIEWER;
 
   return (
     <main className="app-shell">

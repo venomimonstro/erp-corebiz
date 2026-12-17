@@ -301,15 +301,15 @@ export async function* readEntity(
   let offset=0;
   for(;;){
     const columns=cursorColumns?.map(quoteIdentifier)??[];
-    const seek=lastValues===null?"":(
+    const seek: string = lastValues===null?"":(
       "AND ("+columns.join(",")+")>("+
         columns.map((_,i)=>"$"+(i+3)).join(",")+") "
     );
-    const query=cursorColumns
+    const query: string = cursorColumns
       ?"SELECT * FROM "+table+" WHERE tenant_id=$1 "+seek+
         "ORDER BY "+columns.join(",")+" LIMIT $2"
       :"SELECT * FROM "+table+" WHERE tenant_id=$1 ORDER BY tenant_id LIMIT $2 OFFSET $3";
-    const params=cursorColumns
+    const params:unknown[]=cursorColumns
       ?[tenantId,PAGE_SIZE,...(lastValues??[])]
       :[tenantId,PAGE_SIZE,offset];
     const result=await client.query<Record<string,unknown>>(query,params);
@@ -317,7 +317,7 @@ export async function* readEntity(
     yield result.rows.map(row=>cleanValue(row) as Record<string,unknown>);
     if(cursorColumns){
       const tail=result.rows[result.rows.length-1]!;
-      const next=cursorColumns.map(col=>tail[col]);
+      const next: unknown[] = cursorColumns.map(col=>tail[col]);
       if(next.some(value=>value===null||value===undefined)||
          (lastValues!==null&&next.every((v,i)=>v===lastValues![i])))
         throw new Error("EXPORT_CURSOR_STALLED");

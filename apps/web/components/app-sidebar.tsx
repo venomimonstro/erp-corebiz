@@ -446,7 +446,7 @@ export function AppSidebar({ active }: { active: string }) {
         className={mobileOpen ? "sidebar-nav is-open" : "sidebar-nav"}>
         <label className="sidebar-profile">
           <span>Показывать разделы для</span>
-          <select value={profile} onChange={(event) => updateProfile(event.target.value as MenuProfile)}>
+          <select value={profile} disabled={!workspaceContext} onChange={(event) => updateProfile(event.target.value as MenuProfile)}>
             <option value="all">Все направления</option>
             <option value="dance">Студия танцев</option>
             <option value="automotive">Автосервис и авторазбор</option>
@@ -458,14 +458,14 @@ export function AppSidebar({ active }: { active: string }) {
         </label>
         <label className="sidebar-profile">
           <span>Режим меню</span>
-          <select aria-label="Сложность меню" value={showAdvanced?"advanced":"basic"}
+          <select aria-label="Сложность меню" disabled={!workspaceContext} value={showAdvanced?"advanced":"basic"}
             onChange={event=>updateNavigationMode(event.target.value==="advanced")}>
             <option value="basic">Основные действия</option>
             <option value="advanced">Все инструменты</option>
           </select>
         </label>
         <GlobalCommandPalette />
-        <a className={active === "dashboard" ? "active sidebar-home" : "sidebar-home"
+        <a className={active === "dashboard" ? "active sidebar-home" : "sidebar-home"}
           aria-current={active === "dashboard" ? "page" : undefined}
           href="/app" onClick={() => setMobileOpen(false)}>Сегодня</a>
         {canManageProfile?<a href="/app/start"

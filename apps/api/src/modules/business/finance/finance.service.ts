@@ -756,7 +756,7 @@ export class FinanceService {
           amountMinor: input.amountMinor,
           direction: "IN",
           kind: "PAYMENT",
-          cashAccountId: input.cashAccountId
+          ...(input.cashAccountId === undefined ? {} : {cashAccountId: input.cashAccountId})
         });
         const state = await client.query<{ status: string }>(
           `SELECT status FROM finance_invoice
@@ -829,7 +829,7 @@ export class FinanceService {
         sourceType: "FINANCE_INVOICE",
         sourceId: row.id,
         idempotencyKey: input.idempotencyKey,
-        note: input.note
+        ...(input.note === undefined ? {} : {note: input.note})
       });
 
       const settled = BigInt(row.settled_minor) + amount;
@@ -964,7 +964,7 @@ export class FinanceService {
           amountMinor: total.toString(),
           direction: "IN",
           kind: "PAYMENT",
-          cashAccountId: input.cashAccountId
+          ...(input.cashAccountId === undefined ? {} : {cashAccountId: input.cashAccountId})
         });
         if (
           existing.party_id !== input.partyId ||
@@ -1069,7 +1069,7 @@ export class FinanceService {
         sourceId:input.partyId,
         idempotencyKey:input.idempotencyKey,
         allocationFingerprint:fingerprint,
-        note:input.note
+        ...(input.note === undefined ? {} : {note: input.note})
       });
 
       for (const allocation of normalized) {
@@ -1322,7 +1322,7 @@ export class FinanceService {
           amountMinor: input.amountMinor,
           direction: "IN",
           kind: "PAYMENT",
-          cashAccountId: input.cashAccountId
+          ...(input.cashAccountId === undefined ? {} : {cashAccountId: input.cashAccountId})
         });
         const orderStatus = await this.salesPaymentStatus(
           client,
@@ -1419,7 +1419,7 @@ export class FinanceService {
         sourceType: "SALES_ORDER",
         sourceId: row.id,
         idempotencyKey: input.idempotencyKey,
-        note: input.note
+        ...(input.note === undefined ? {} : {note: input.note})
       });
 
       const settled = BigInt(debt.settled_minor) + amount;
@@ -1516,7 +1516,7 @@ export class FinanceService {
           amountMinor: input.amountMinor,
           direction: "OUT",
           kind: "PAYMENT",
-          cashAccountId: input.cashAccountId
+          ...(input.cashAccountId === undefined ? {} : {cashAccountId: input.cashAccountId})
         });
         return {
           paymentId: existing.id,
@@ -1605,7 +1605,7 @@ export class FinanceService {
         sourceType: "PURCHASE_ORDER",
         sourceId: row.id,
         idempotencyKey: input.idempotencyKey,
-        note: input.note
+        ...(input.note === undefined ? {} : {note: input.note})
       });
 
       const settled = BigInt(debt.settled_minor) + amount;
@@ -1677,7 +1677,7 @@ export class FinanceService {
           amountMinor: input.amountMinor,
           direction: "OUT",
           kind: "REFUND",
-          cashAccountId: input.cashAccountId
+          ...(input.cashAccountId === undefined ? {} : {cashAccountId: input.cashAccountId})
         });
         return {
           paymentId: existing.id,
@@ -1747,7 +1747,7 @@ export class FinanceService {
         sourceType: "SALES_ORDER",
         sourceId: row.id,
         idempotencyKey: input.idempotencyKey,
-        note: input.note
+        ...(input.note === undefined ? {} : {note: input.note})
       });
 
       const settled = BigInt(debt.settled_minor) - amount;

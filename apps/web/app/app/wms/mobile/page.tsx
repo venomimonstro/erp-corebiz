@@ -95,7 +95,7 @@ export default function WmsMobilePage() {
       try {
         await apiRequest(action.path, {
           method: action.method,
-          body: action.body ? JSON.stringify(action.body) : undefined
+          ...(action.body ? {body: JSON.stringify(action.body)} : {})
         });
       } catch {
         remaining.push(...queue.slice(index));
@@ -241,7 +241,7 @@ export default function WmsMobilePage() {
         id: crypto.randomUUID(),
         path: "/wms/mobile/tasks/" + task.id + "/scan",
         method: "POST",
-        body
+        ...(body ? {body} : {})
       });
       setTask({
         ...task,
@@ -318,7 +318,7 @@ export default function WmsMobilePage() {
         id: crypto.randomUUID(),
         path,
         method: "POST",
-        body
+        ...(body ? {body} : {})
       });
       setTask(null);
       setMessage(
@@ -333,7 +333,7 @@ export default function WmsMobilePage() {
     try {
       await apiRequest(path, {
         method: "POST",
-        body: body ? JSON.stringify(body) : undefined
+        ...(body ? {body: JSON.stringify(body)} : {})
       });
       setTask(null);
       setMessage("Задача завершена.");
@@ -384,7 +384,7 @@ export default function WmsMobilePage() {
         id: crypto.randomUUID(),
         path,
         method: "POST",
-        body
+        ...(body ? {body} : {})
       });
       setTask(null);
       setMessage("Проблема сохранена в офлайн-очередь.");

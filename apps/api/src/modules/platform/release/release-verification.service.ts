@@ -541,6 +541,7 @@ export class ReleaseVerificationService {
         status: string;
         verdict_snapshot: {
           readyForApproval?: boolean;
+          evaluatedAt?: string;
         };
       }>(
         `SELECT status,verdict_snapshot

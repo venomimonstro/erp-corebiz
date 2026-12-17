@@ -812,7 +812,7 @@ export class ChannelsService {
           data.external_order_id,
         lines: data.lines.map((line) => ({
           skuId: line.mapped_sku_id!,
-          description: line.title ?? undefined,
+          ...(line.title != null ? {description: line.title} : {}),
           quantityMilli: line.quantity_milli,
           unitPriceMinor: line.unit_price_minor,
           discountMinor: line.discount_minor

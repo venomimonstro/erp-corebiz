@@ -351,7 +351,7 @@ export class DanceStudioController {
     @Query("from") from?:string,
     @Query("to") to?:string
   ):Promise<ApiSuccess<unknown>> {
-    return {ok:true,data:await this.studio.lessons(this.ctx(req),{from,to})};
+    return {ok:true,data:await this.studio.lessons(this.ctx(req),{...(from !== undefined ? {from} : {}), ...(to !== undefined ? {to} : {})})};
   }
 
   @Post("lessons")
@@ -604,7 +604,7 @@ export class DanceStudioController {
     return {
       ok:true,
       data:await this.economics.compensationAccruals(
-        this.ctx(req),{from,to}
+        this.ctx(req),{...(from !== undefined ? {from} : {}), ...(to !== undefined ? {to} : {})}
       )
     };
   }
@@ -619,7 +619,7 @@ export class DanceStudioController {
     return {
       ok:true,
       data:await this.economics.payrollStatements(
-        this.ctx(req),{from,to}
+        this.ctx(req),{...(from !== undefined ? {from} : {}), ...(to !== undefined ? {to} : {})}
       )
     };
   }

@@ -52,7 +52,7 @@ export default function DanceStaffPage(){
     try{
       const nowMonth=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",
         year:"numeric",month:"2-digit"}).format(new Date());
-      const [year,mnum]=nowMonth.split("-").map(Number);
+      const [year = NaN, mnum = NaN]=nowMonth.split("-").map(Number);
       const nextMonth=new Date(Date.UTC(year,mnum,1)).toISOString().slice(0,7);
       const lessonUrl="/dance/lessons?from="+
         encodeURIComponent(nowMonth+"-01T00:00:00+03:00")+"&to="+
@@ -129,7 +129,7 @@ export default function DanceStaffPage(){
       !Number.isInteger(minutes)||minutes<5||minutes>1440){
       setError("Укажите услугу, цену и допустимую длительность");return;
     }
-    const [whole,fraction=""]=money.split(".");
+    const [whole="",fraction=""]=money.split(".");
     const priceMinor=(BigInt(whole)*100n+
       BigInt(fraction.padEnd(2,"0"))).toString();
     setBusy(true);setError("");setNotice("");

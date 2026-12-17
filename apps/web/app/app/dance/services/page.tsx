@@ -14,7 +14,7 @@ const rub=(minor:string)=>new Intl.NumberFormat("ru-RU",{
 const minor=(rubles:string)=>{
   const raw=rubles.trim().replace(",",".");
   if(!/^\d{1,10}(?:\.\d{1,2})?$/.test(raw))return null;
-  const [a,b=""]=raw.split(".");
+  const [a="",b=""]=raw.split(".");
   return String(BigInt(a)*100n+BigInt(b.padEnd(2,"0")));
 };
 export default function DanceServiceCatalogPage(){

@@ -174,7 +174,7 @@ export class BookingController {
     return {
       ok:true,
       data:await this.booking.waitlist(
-        this.context(request),{status}
+        this.context(request),{...(status !== undefined ? {status} : {})}
       )
     };
   }
@@ -223,8 +223,8 @@ export class BookingController {
         serviceId,
         from,
         to,
-        resourceType,
-        resourceId
+        ...(resourceType !== undefined ? {resourceType} : {}),
+        ...(resourceId !== undefined ? {resourceId} : {})
       })
     };
   }

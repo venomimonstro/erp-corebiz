@@ -31,8 +31,10 @@ export class WmsOperationsController{
       throw new BadRequestException("Некорректный фильтр");
     return {ok:true,data:await this.operations.stockPage(
       this.ctx(req),warehouseId,{
-        query,onlyProblems:onlyProblems==="true",cursor,
-        limit:limit===undefined?undefined:Number(limit)
+        onlyProblems:onlyProblems==="true",
+        ...(query === undefined ? {} : {query}),
+        ...(cursor === undefined ? {} : {cursor}),
+        ...(limit === undefined ? {} : {limit: Number(limit)})
       }
     )};
   }

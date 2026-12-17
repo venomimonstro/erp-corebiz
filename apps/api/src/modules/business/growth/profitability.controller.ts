@@ -32,7 +32,7 @@ export class ProfitabilityController {
       ok: true,
       data: await this.profitability.dashboard(
         this.context(request),
-        { model, from, to }
+        { model, ...(from !== undefined ? {from} : {}), ...(to !== undefined ? {to} : {}) }
       )
     };
   }

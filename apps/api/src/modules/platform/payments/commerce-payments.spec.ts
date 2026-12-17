@@ -118,7 +118,7 @@ describe("regulated provider boundary",()=>{
     await expect(svc.beginSaas(context,"START"))
       .rejects.toBeInstanceOf(ConflictException);
     expect(queries).toEqual([
-      "SELECT tenant_id FROM tenant_subscription WHERE tenant_id=$1 FOR UPDATE"
+      "SELECT tenant_id,plan_id FROM tenant_subscription WHERE tenant_id=$1 FOR UPDATE"
     ]);
   });
 

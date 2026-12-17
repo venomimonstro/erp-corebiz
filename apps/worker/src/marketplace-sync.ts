@@ -58,13 +58,13 @@ function decryptCredentials(
   payload: string
 ): Record<string, unknown> {
   const [version, ivRaw, tagRaw, dataRaw] = payload.split(".");
-  if (!["v1","v2"].includes(version) || !ivRaw || !tagRaw || !dataRaw) {
+  if ((version !== "v1" && version !== "v2") || !ivRaw || !tagRaw || !dataRaw) {
     throw new Error("CHANNEL_SECRET_FORMAT_INVALID");
   }
 
   const decipher = createDecipheriv(
     "aes-256-gcm",
-    encryptionKey(version as "v1"|"v2"),
+    encryptionKey(version),
     Buffer.from(ivRaw, "base64url")
   );
   decipher.setAuthTag(Buffer.from(tagRaw, "base64url"));

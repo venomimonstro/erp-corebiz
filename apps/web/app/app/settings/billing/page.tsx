@@ -33,6 +33,7 @@ type ReconciliationStatus = {
 
 type CurrentBilling = {
   state: "ACTIVE" | "GRACE" | "READ_ONLY";
+  onlineCheckoutEnabled: boolean;
   subscription: {
     planId: string;
     planCode: string;
@@ -91,7 +92,8 @@ function BillingHistory() {
           <th>Статус</th><th>Сумма</th></tr></thead>
         <tbody>{events.map(event=><tr key={event.id}>
           <td>{new Date(event.createdAt).toLocaleString("ru-RU")}</td>
-          <td>{event.type}</td>
+          <td>{event.provider === "MANUAL" && event.type === "payment_confirmed"
+            ? "Оплата подтверждена администратором" : event.type}</td>
           <td>{event.status??"—"}</td>
           <td>{event.amountMinor!==null && event.currency==="RUB"
             ?money(event.amountMinor,"RUB"):"—"}</td>
@@ -107,6 +109,9 @@ export default function BillingPage() {
   const [error, setError] = useState("");
   const [emailStatus,setEmailStatus] = useState<{verified:boolean;email:string}|null>(null);
   const [pending, setPending] = useState(false);
+  const [checkoutStatus, setCheckoutStatus] = useState("");
+  const [paymentCheck, setPaymentCheck] = useState(0);
+  const [canCheckPayment, setCanCheckPayment] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
@@ -147,14 +152,24 @@ export default function BillingPage() {
       }>("/payments/saas/start",{
         method:"POST",body:JSON.stringify({planCode:code})
       });
-      if(!response.confirmationUrl)throw new Error("Платёжная форма ещё не доступна");
+      if(response.status==="SUCCEEDED"){
+        sessionStorage.removeItem("corebiz_billing_payment_intent");
+        setCanCheckPayment(false);
+        setCheckoutStatus("Оплата подтверждена. Подписка продлена.");
+        await load();
+        return;
+      }
+      sessionStorage.setItem("corebiz_billing_payment_intent",response.intentId);
+      if(!response.confirmationUrl){
+        setPaymentCheck(value=>value+1);
+        return;
+      }
       const url=new URL(response.confirmationUrl);
       if(url.protocol!=="https:" ||
         !["yookassa.ru","yoomoney.ru"].some(host=>
           url.hostname===host||url.hostname.endsWith("."+host))){
         throw new Error("Некорректная платёжная ссылка");
       }
-      sessionStorage.setItem("corebiz_billing_payment_intent",response.intentId);
       window.location.assign(url.href);
     }catch(cause){
       setError(cause instanceof Error?cause.message:"Не удалось открыть оплату");
@@ -164,24 +179,42 @@ export default function BillingPage() {
   useEffect(()=>{
     const intentId=sessionStorage.getItem("corebiz_billing_payment_intent");
     if(!intentId)return;
-    let active=true;
-    void apiRequest<{status:string;fiscal_status:string}>(
-      "/payments/saas/"+encodeURIComponent(intentId)+"/status"
-    ).then(state=>{
-      if(!active)return;
-      if(state.status==="SUCCEEDED"){
-        sessionStorage.removeItem("corebiz_billing_payment_intent");
-        void load();
+    setCanCheckPayment(true);
+    const statusPath="/payments/saas/"+encodeURIComponent(intentId)+"/status";
+    const controller=new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts=0;
+
+    async function checkPayment(){
+      try{
+        const result=await apiRequest<{status:string}>(
+          statusPath,
+          {signal:controller.signal}
+        );
+        if(controller.signal.aborted)return;
+        if(result.status==="SUCCEEDED"||result.status==="CANCELED"){
+          sessionStorage.removeItem("corebiz_billing_payment_intent");
+          setCanCheckPayment(false);
+          setCheckoutStatus(result.status==="SUCCEEDED"
+            ? "Оплата подтверждена. Подписка продлена."
+            : "Платёж отменён. Срок подписки не изменился.");
+          void load();
+          return;
+        }
+        setCheckoutStatus("Ждём подтверждения оплаты.");
+        if(++attempts<10)timer=setTimeout(()=>void checkPayment(),3000);
+      }catch{
+        if(!controller.signal.aborted){
+          setCheckoutStatus("Не удалось проверить оплату. Повторите проверку позже.");
+        }
       }
-      if(state.status==="CANCELED"){
-        sessionStorage.removeItem("corebiz_billing_payment_intent");
-        setError("Платёж отменён. Тариф не изменён.");
-      }
-    }).catch(()=>{
-      if(active)setError("Не удалось проверить оплату. Проверьте статус позже.");
-    });
-    return ()=>{active=false};
-  },[load]);
+    }
+    void checkPayment();
+    return ()=>{
+      controller.abort();
+      clearTimeout(timer);
+    };
+  },[load,paymentCheck]);
 
   async function selectPlan(code: string) {
     setPending(true);
@@ -243,13 +276,13 @@ export default function BillingPage() {
           ) : null}
         </header>
 
-        {emailStatus && !emailStatus.verified ? <section className="studio-section">
+        {current?.onlineCheckoutEnabled && emailStatus && !emailStatus.verified ? <section className="studio-section">
           <h2>Подтвердите адрес электронной почты</h2>
           <p>Подписка не может быть оплачена, пока адрес {emailStatus.email}
             не подтверждён. Работа в пробном тарифе сохраняется.</p>
           <a href="/app/verify-email">Отправить письмо подтверждения</a>
         </section> : null}
-        {reconciliation?<section className="studio-section">
+        {current?.onlineCheckoutEnabled && reconciliation?<section className="studio-section">
           <h2>Контроль подтверждения платежей</h2>
           <p>Фоновая сверка: <strong>{reconciliation.enabled?
             "включена":"не включена на сервере"}</strong>.
@@ -269,6 +302,11 @@ export default function BillingPage() {
             COREBIZ_PAYMENT_RECONCILE_ENABLED после миграции 234.
           </p>:null}
         </section>:null}
+        {checkoutStatus ? <p role="status">{checkoutStatus}</p> : null}
+        {canCheckPayment ? (
+          <button type="button" className="secondary-button"
+            onClick={()=>setPaymentCheck(value=>value+1)}>Проверить оплату</button>
+        ) : null}
         {error ? (
           <div className="inline-error">
             <strong>Не удалось выполнить действие</strong>
@@ -387,7 +425,9 @@ export default function BillingPage() {
                   </li>
                 </ul>
 
-                <button
+                {requiresPayment && !current?.onlineCheckoutEnabled ? (
+                  <p>Для оплаты тарифа обратитесь к администратору через <a href="/app/support">поддержку</a>.</p>
+                ) : <button
                   disabled={pending || (active && !requiresPayment)}
                   onClick={() => void (requiresPayment
                     ? payPlan(plan.code) : selectPlan(plan.code))}
@@ -398,7 +438,7 @@ export default function BillingPage() {
                       ? "Оплатить этот тариф" : "Продлить на месяц"
                     : active ? "Текущий" : requiresPayment
                       ? "Перейти к безопасной оплате" : "Выбрать"}
-                </button>
+                </button>}
               </article>
             );
           })}

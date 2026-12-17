@@ -18,7 +18,7 @@
 - API большого каталога: `GET /api/v1/catalog/products/page?limit=100&cursor=...&q=...`; индексы `222_catalog_million_sku_indexes.sql`. Создание trigram-индексов может блокировать запись на большом существующем каталоге, сначала проверять на копии.
 
 - Исправления входа при RLS: [Auth/RLS gate](docs/AUTH_RUNTIME_RLS_2026_10_09.md).
-- Проверка миграций: `node scripts/migration-preflight.mjs` (10 предупреждений по историческим номерам, не причина автоматического BLOCK).
+- Проверка миграций: `node scripts/migration-preflight.mjs` (предупреждения по историческим номерам проверяются сквозным прогоном на чистой базе).
 - Симуляция клиента (только одноразовая тестовая БД): `scripts/smoke-user-journey.mjs`; браузерная симуляция: `scripts/smoke-browser-journey.mjs` (требует локальный Playwright).
 - Последние P0-исправления: строгая валидация публичных форм, защита повторов платежей, проверка runtime DB-прав авторизации; профильное меню и быстрый старт.
 - Перечень открытых release-блокеров: [Sprints 54–60](docs/SPRINTS_54_TO_60_IMPLEMENTATION_STATUS.md).

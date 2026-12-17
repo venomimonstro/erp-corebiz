@@ -17,7 +17,7 @@ export function calculateAgencyContractCharge(
 ):AgencyContractCharge{
   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))
     throw new Error("Invalid contract billing period");
-  const [year,month]=period.split("-").map(Number);
+  const [year = NaN, month = NaN]=period.split("-").map(Number);
   const start=period+"-01";
   const last=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
   const monthIndex=year*12+month-1;

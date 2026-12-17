@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AppSidebar } from "../../../components/app-sidebar";
-import { apiRequest } from "../../../lib/api";
+import { AppSidebar } from "../../../../components/app-sidebar";
+import { apiRequest } from "../../../../lib/api";
 
 type Warehouse = { id:string; name:string; code:string; owner_tracking_state?:string };
 type Owner = {

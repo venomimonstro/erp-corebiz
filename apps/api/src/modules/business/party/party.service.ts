@@ -204,7 +204,7 @@ export class PartyService {
           [context.tenantId,normalizedPhone,normalizedEmail]
         );
 
-        if(matches.rowCount>1){
+        if((matches.rowCount ?? 0)>1){
           throw new ConflictException(
             "Контакт связан с несколькими карточками клиента; требуется объединение дублей"
           );

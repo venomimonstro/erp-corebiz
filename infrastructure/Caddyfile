@@ -14,5 +14,11 @@
     Strict-Transport-Security "max-age=31536000; includeSubDomains"
   }
 
-  reverse_proxy web:3000
+  handle /api/v1/* {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    reverse_proxy web:3000
+  }
 }

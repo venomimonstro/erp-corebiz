@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { smokeTotp } from "./smoke-totp.mjs";
 
 if (process.env.COREBIZ_CONFIRM_DISPOSABLE_DB !== "YES") {
   throw new Error("BLOCKED: explicit disposable DB confirmation is required");
@@ -40,16 +41,17 @@ async function request(method, path, data, expectedStatus) {
     redirect: "manual",
     signal: AbortSignal.timeout(15000)
   });
+  const raw = await response.text();
   if (expectedStatus !== undefined) {
     assert.equal(response.status, expectedStatus,
       method + " " + path + " status " + response.status);
   } else {
     assert.equal(response.ok, true, method + " " + path + " HTTP " + response.status +
-      ": " + (await response.text()).slice(0, 400));
+      ": " + (response.ok ? "" : raw.slice(0, 400)));
   }
   const setCookie = response.headers.get("set-cookie");
   if (setCookie?.startsWith("corebiz_session=")) cookie = setCookie.split(";")[0];
-  const payload = await response.json();
+  const payload = JSON.parse(raw);
   if (expectedStatus === undefined) {
     assert.equal(payload.ok, true, method + " " + path + " response");
   }
@@ -67,6 +69,10 @@ async function main() {
   const registered = await request("POST", "/auth/register",
     { email, password, companyName: "Smoke Test Company" });
   assert.ok(registered.data.auth.tenantId, "registration tenant ID");
+  const enrollment = await request("POST", "/auth/mfa/begin", {});
+  const secret = enrollment.data.secret;
+  const recovery = await request("POST", "/auth/mfa/confirm", {code: smokeTotp(secret)});
+  assert.ok(recovery.data.recoveryCodes.length);
   const firstTenantId = registered.data.auth.tenantId;
   const me = await request("GET", "/auth/me");
   assert.equal(me.data.auth.email, email);
@@ -167,7 +173,9 @@ async function main() {
   const unauth = await request("GET", "/auth/me", undefined, 401);
   assert.equal(unauth.ok, false);
 
-  await request("POST", "/auth/login", { email, password });
+  await request("POST", "/auth/login", {
+    email, password, mfaCode: recovery.data.recoveryCodes[0]
+  });
   const afterLogin = await request("GET", "/auth/me");
   assert.equal(afterLogin.data.auth.email, email);
   console.log("PASS: auth → catalog → CRM → sales → finance/payment → inventory → idempotency → cross-tenant isolation → logout/login");

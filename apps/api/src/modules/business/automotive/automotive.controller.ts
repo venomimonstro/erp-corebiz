@@ -118,7 +118,7 @@ export class AutomotiveController {
     return {
       ok:true,
       data:await this.automotive.fitments(
-        this.context(request),{skuId,vehicleId}
+        this.context(request),{...(skuId !== undefined ? {skuId} : {}), ...(vehicleId !== undefined ? {vehicleId} : {})}
       )
     };
   }

@@ -21,6 +21,25 @@ function normalizeMigrationSql(sql: string): string {
     .replace(/\s*COMMIT;\s*$/i, "");
 }
 
+// These historical migrations replace an OUT row type. PostgreSQL requires
+// dropping the previous signature before executing the immutable SQL file.
+const beforeMigration: Readonly<Record<string, string>> = {
+  "028_marketing_sync_worker.sql":
+    "DROP FUNCTION IF EXISTS public.corebiz_claim_marketing_sync_job()",
+  "046_storefront_public_slug.sql":
+    "DROP FUNCTION IF EXISTS public.corebiz_resolve_public_storefront(text)"
+};
+
+function historicalSyntax(filename: string, sql: string): string {
+  if (filename === "203_accounting_npd.sql") {
+    // PL/pgSQL parses an unparenthesized CASE here as part of the IF.
+    return sql.replace("IF NEW.tax_rate_bps <> CASE", "IF NEW.tax_rate_bps <> (CASE")
+      .replace("END THEN\n    RAISE EXCEPTION 'ACCOUNTING_NPD_RATE_MISMATCH'",
+               "END) THEN\n    RAISE EXCEPTION 'ACCOUNTING_NPD_RATE_MISMATCH'");
+  }
+  return sql;
+}
+
 async function migrate(): Promise<void> {
   const client = await pool.connect();
 
@@ -50,6 +69,17 @@ async function migrate(): Promise<void> {
     const filenames = (await readdir(migrationsDir))
       .filter((name) => /^\d+.*\.sql$/.test(name))
       .sort();
+
+    // The trigger in 195 requires a column first added by 196. Keep both
+    // historical filenames and checksums, and apply the dependency first.
+    const cashAccountMigration = "196_cash_account_legal_entity.sql";
+    const integrityMigration = "195_accounting_compliance_integrity.sql";
+    const cashAccountIndex = filenames.indexOf(cashAccountMigration);
+    const integrityIndex = filenames.indexOf(integrityMigration);
+    if (cashAccountIndex > integrityIndex && integrityIndex >= 0) {
+      filenames.splice(cashAccountIndex, 1);
+      filenames.splice(integrityIndex, 0, cashAccountMigration);
+    }
 
     // An applied filename missing from the repository can indicate a
     // renamed/deleted migration. Never silently replay a renamed SQL file.
@@ -94,10 +124,12 @@ async function migrate(): Promise<void> {
         continue;
       }
 
-      const sql = normalizeMigrationSql(raw);
+      const sql = historicalSyntax(filename, normalizeMigrationSql(raw));
 
       await client.query("BEGIN");
       try {
+        const prerequisite = beforeMigration[filename];
+        if (prerequisite) await client.query(prerequisite);
         await client.query(sql);
         await client.query(
           "INSERT INTO schema_migration(filename,checksum_sha256) VALUES ($1,$2)",
@@ -107,7 +139,7 @@ async function migrate(): Promise<void> {
         process.stdout.write(`[db] applied ${filename}\n`);
       } catch (error) {
         await client.query("ROLLBACK");
-        throw error;
+        throw new Error("MIGRATION_FAILED: " + filename, { cause: error });
       }
     }
   } finally {

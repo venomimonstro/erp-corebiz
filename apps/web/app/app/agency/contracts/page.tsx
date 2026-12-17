@@ -20,7 +20,7 @@ const types=[
 function minor(value:string){
   const clean=value.trim().replace(",",".");
   if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(clean))throw new Error("Укажите корректную сумму");
-  const [rub,kopecks=""]=clean.split(".");
+  const [rub="",kopecks=""]=clean.split(".");
   return (BigInt(rub)*100n+BigInt(kopecks.padEnd(2,"0"))).toString();
 }
 const money=(v:string,c="RUB")=>new Intl.NumberFormat("ru-RU",{

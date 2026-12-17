@@ -28,6 +28,7 @@ DECLARE
     'corebiz_auth_mfa_disable',
     'corebiz_enqueue_auth_mail',
     'corebiz_claim_auth_mail',
+    'corebiz_claim_tenant_export_job',
     'corebiz_issue_auth_mail_token',
     'corebiz_complete_auth_mail',
     'corebiz_fail_auth_mail',

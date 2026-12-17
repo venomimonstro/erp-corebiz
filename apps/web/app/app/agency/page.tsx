@@ -111,7 +111,7 @@ export default function AgencyPage(){
     if(!/^\d+(?:\.\d{1,2})?$/.test(value) || Number(value)<=0){
       setExpenseError("Укажите положительную сумму в рублях");return;
     }
-    const [rub,kopecks=""]=value.split(".");
+    const [rub="",kopecks=""]=value.split(".");
     const amountMinor=(BigInt(rub)*100n+BigInt(kopecks.padEnd(2,"0"))).toString();
     setExpenseSaving(true);
     try{
@@ -156,7 +156,7 @@ export default function AgencyPage(){
         const value=billOverride.trim().replace(",",".");
         if(!/^\d{1,12}(?:\.\d{1,2})?$/.test(value))throw new Error("Некорректная сумма корректировки");
         if(billReason.trim().length<12)throw new Error("Укажите основание корректировки (от 12 символов)");
-        const [whole,fraction=""]=value.split(".");
+        const [whole="",fraction=""]=value.split(".");
         adjustment={
           serviceRevenueOverrideMinor:(BigInt(whole)*100n+BigInt(fraction.padEnd(2,"0"))).toString(),
           adjustmentReason:billReason.trim()

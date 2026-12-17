@@ -507,7 +507,7 @@ export default function DanceGroupsPage() {
     const capacity=Number(groupCapacity);
     const breakEven=Number(groupBreakEven);
     const roomUnits=Number(groupRoomCapacityUnits);
-    const [hours,minutes]=groupTime.split(":").map(Number);
+    const [hours = NaN, minutes = NaN]=groupTime.split(":").map(Number);
     const startMinute=hours*60+minutes;
     if(!program||!trainer||!groupName.trim()){
       setError("Выберите направление, тренера и название группы");

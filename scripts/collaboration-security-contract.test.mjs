@@ -103,7 +103,8 @@ test("server installer fails closed around database security and health",async()
   assert.match(installer,/security_tenant_operability_gate\.sql/);
   assert.match(installer,/https:\/\/\$COREBIZ_DOMAIN\/api\/v1\/health\/ready/);
   assert.match(installer,/corebiz-backup\.timer/);
-  assert.match(installer,/chmod 600 "\$ENV_FILE"/);
+  assert.match(installer,/umask 077/);
+  assert.match(installer,/stat -c '%u:%a'/);
 });
 
 test("browser mutation and web response hardening remain enabled",async()=>{
@@ -181,7 +182,8 @@ test("production backups are encrypted with a key outside application env",async
   assert.match(backup,/pg_restore --list/);
   assert.match(restore,/--decrypt/);
   assert.match(installer,/\/etc\/corebiz\/backup\.key/);
-  assert.match(installer,/chmod 600 \/etc\/corebiz\/backup\.key/);
+  assert.match(installer,/stat -c '%u:%a'/);
+  assert.doesNotMatch(installer,/^COREBIZ_BACKUP_ENCRYPTION_KEY=/m);
 });
 
 test("ordinary JSON bodies are bounded and migration gets explicit larger parser",async()=>{

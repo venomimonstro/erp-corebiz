@@ -129,7 +129,7 @@ export class ProcurementController {
         id,
         body.lines,
         {
-          inboundAsnId: body.inboundAsnId,
+          ...(body.inboundAsnId !== undefined ? {inboundAsnId: body.inboundAsnId} : {}),
           idempotencyKey: body.idempotencyKey
         }
       )

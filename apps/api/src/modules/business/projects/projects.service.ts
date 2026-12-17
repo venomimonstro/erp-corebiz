@@ -480,9 +480,10 @@ export class ProjectsService {
     return this.create(context, {
       name: deal.title,
       sourceDealId: dealId,
-      partyId: deal.party_id ?? undefined,
-      responsibleMembershipId:
-        deal.responsible_membership_id ?? undefined,
+      ...(deal.party_id != null ? {partyId: deal.party_id} : {}),
+      ...(deal.responsible_membership_id != null
+        ? {responsibleMembershipId: deal.responsible_membership_id}
+        : {}),
       budgetMinor: deal.amount_minor,
       billingMode: "FIXED"
     });
@@ -860,6 +861,20 @@ export class ProjectsService {
     const scope = await this.authorization.resolveScope(context, permission);
     if (!scope) throw new ForbiddenException("Недостаточно прав");
     return this.authorization.membershipIdsForScope(context, scope);
+  }
+
+  private async assertReadableProject(
+    client: PoolClient,
+    tenantId: string,
+    projectId: string,
+    scopedMembershipIds: string[] | null
+  ): Promise<void> {
+    const result = await client.query(
+      `SELECT 1 FROM work_project WHERE tenant_id=$1 AND id=$2
+         AND ($3::uuid[] IS NULL OR responsible_membership_id = ANY($3::uuid[]))`,
+      [tenantId, projectId, scopedMembershipIds]
+    );
+    if (!result.rowCount) throw new NotFoundException("Проект не найден");
   }
 
   private async assertWritableProject(
@@ -1394,8 +1409,8 @@ export class ProjectsService {
   private agencyPeriod(period: string) {
     if (typeof period !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(period))
       throw new BadRequestException("Период должен быть в формате ГГГГ-ММ");
-    const [year,month]=period.split("-").map(Number);
-    if(year<2000 || year>2100)
+    const [year = NaN, month = NaN]=period.split("-").map(Number);
+    if(!Number.isInteger(year) || !Number.isInteger(month) || year<2000 || year>2100)
       throw new BadRequestException("Некорректный год");
     const start=period+"-01";
     const next=new Date(Date.UTC(year,month,1)).toISOString().slice(0,10);

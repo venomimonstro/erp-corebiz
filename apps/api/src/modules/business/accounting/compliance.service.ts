@@ -1158,7 +1158,7 @@ export class ComplianceService {
               })
             ]
           );
-          created+=result.rowCount;
+          created+=result.rowCount ?? 0;
         }
       }
       return {created};
@@ -2385,7 +2385,7 @@ export class ComplianceService {
           [context.tenantId,legalEntityId]
         );
         const ledgerRow=ledger.rows[0];
-        if((ledgerRow?.count??0)>0){
+        if(ledgerRow && ledgerRow.count>0){
           add({
             key:"tax-ledger:review",
             category:"TAX",
@@ -2569,7 +2569,7 @@ export class ComplianceService {
         [context.tenantId,legalEntityId]
       );
       const bankRow=bank.rows[0];
-      if((bankRow?.count??0)>0){
+      if(bankRow && bankRow.count>0){
         add({
           key:"bank:unmatched",
           category:"BANK",

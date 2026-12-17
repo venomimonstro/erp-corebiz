@@ -107,6 +107,7 @@ export class BillingService {
 
   async current(context: TenantContext): Promise<{
     state: EffectiveBillingState;
+    onlineCheckoutEnabled: boolean;
     subscription: {
       planId: string;
       planCode: string;
@@ -178,6 +179,7 @@ export class BillingService {
 
       return {
         state,
+        onlineCheckoutEnabled: process.env.COREBIZ_SAAS_BILLING_ENABLED === "true",
         subscription: {
           planId: row.plan_id,
           planCode: row.plan_code,

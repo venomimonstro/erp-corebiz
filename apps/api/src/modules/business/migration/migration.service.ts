@@ -512,9 +512,9 @@ export class MigrationService {
       if (!row.name || row.name.length < 2) errors.push("Не указано название товара");
       if (!/^\d+$/.test(row.salePriceMinor || "0")) errors.push("Некорректная цена продажи");
       if (!/^\d+$/.test(row.costPriceMinor || "0")) errors.push("Некорректная себестоимость");
-      if(row.name.length>240||row.sku.length>128||row.barcode.length>128)
+      if((row.name ?? "").length>240||(row.sku ?? "").length>128||(row.barcode ?? "").length>128)
         errors.push("Превышена длина названия, артикула или штрихкода");
-      if(row.description.length>10000||row.category.length>120)
+      if((row.description ?? "").length>10000||(row.category ?? "").length>120)
         errors.push("Слишком длинное описание или категория");
       if(row.imageUrl){
         try{
@@ -523,13 +523,13 @@ export class MigrationService {
              row.imageUrl.length>2048)throw new Error("INVALID");
         }catch{errors.push("Фото должно быть ссылкой HTTPS");}
       }
-      const kind=row.kind.toLowerCase();
+      const kind=(row.kind ?? "").toLowerCase();
       if(kind&&!["stockable","non_stock","товар","услуга","без учёта"].includes(kind))
         errors.push("Неподдерживаемый тип товара");
-      const attrs=JSON.parse(row.attributes) as Record<string,string>;
+      const attrs=JSON.parse(row.attributes ?? "{}") as Record<string,string>;
       if(Object.keys(attrs).length>40||Object.entries(attrs).some(([k,v])=>
         k.length>80||v.length>500))errors.push("Неверные характеристики");
-      for(const value of [row.salePriceMinor,row.costPriceMinor]){
+      for(const value of [row.salePriceMinor ?? "",row.costPriceMinor ?? ""]){
         if(/^\d+$/.test(value) && (value.length>18||
           BigInt(value)>9223372036854775807n))
           errors.push("Цена превышает допустимое значение");
@@ -564,6 +564,7 @@ export class MigrationService {
     updateExisting=false
   ):Promise<{created:boolean;updated?:boolean;targetType:string;targetId:string}>{
     const skuCode=row.sku;
+    if (!skuCode) throw new BadRequestException("Не указан артикул");
     // Serialize import of identical SKU in this tenant. A second import
     // cannot silently create a second product after checking for duplicates.
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
@@ -817,7 +818,7 @@ export class MigrationService {
 
   private async parseXlsx(buffer: Buffer): Promise<SourceRow[]> {
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(buffer);
+    await workbook.xlsx.load(Uint8Array.from(buffer).buffer);
     const sheet = workbook.worksheets[0];
     if (!sheet || sheet.rowCount < 2) return [];
 
@@ -874,7 +875,7 @@ export class MigrationService {
       .replace(",", ".");
     if(!/^\d{1,16}(?:\.\d{1,2})?$/.test(normalized))
       return "INVALID";
-    const [rubles,kopecks=""]=normalized.split(".");
+    const [rubles="",kopecks=""]=normalized.split(".");
     const minor=BigInt(rubles)*100n+BigInt(kopecks.padEnd(2,"0"));
     return minor<=9223372036854775807n?minor.toString():"INVALID";
   }

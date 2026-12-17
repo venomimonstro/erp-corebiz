@@ -33,15 +33,18 @@ export class SubscriptionGuard implements CanActivate {
     if (state !== "READ_ONLY") return true;
     if (SAFE_METHODS.has(request.method.toUpperCase())) return true;
 
-    const path = request.originalUrl || request.url;
-    if (path.includes("/api/v1/billing")) return true;
-    // A suspended customer must be able to pay and restore the workspace.
-    if (path.startsWith("/api/v1/payments/saas/")) return true;
-    if (path.includes("/api/v1/auth/logout")) return true;
-    if (path.includes("/api/v1/auth/switch-tenant")) return true;
-    // READ_ONLY accounts must still be able to prove ownership of their
-    // email before paying to reactivate. Match only the intended endpoints.
-    const cleanPath = path.split("?")[0];
+    const cleanPath = (request.originalUrl || request.url).split("?")[0] ?? "";
+    if (cleanPath === "/api/v1/billing/select-plan" ||
+        cleanPath === "/api/v1/billing/cancel-at-period-end" ||
+        cleanPath === "/api/v1/payments/saas/start" ||
+        cleanPath === "/api/v1/auth/logout" ||
+        cleanPath === "/api/v1/auth/switch-tenant") return true;
+    if (request.method.toUpperCase() === "POST" &&
+        (cleanPath === "/api/v1/support/tickets" ||
+         /^\/api\/v1\/support\/tickets\/[0-9a-f-]{36}\/reply$/i.test(cleanPath))) {
+      return true;
+    }
+    // READ_ONLY accounts can still verify their email before renewing.
     // Tenant subscription of an operator's own workspace does not control
     // platform administration. The SQL function authenticates the operator
     // again against the session and the dedicated platform_operator registry.

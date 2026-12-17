@@ -284,7 +284,11 @@ export class ProfitabilityService {
         this.serializeMetric(metric)
       );
 
-      const totals = campaigns.reduce(
+      const totals = campaigns.reduce<{
+        spendMinor: bigint; revenueMinor: bigint; collectedMinor: bigint;
+        refundsMinor: bigint; cogsMinor: bigint; grossProfitMinor: bigint;
+        contributionProfitMinor: bigint; conversions: number;
+      }>(
         (sum, row: any) => ({
           spendMinor: sum.spendMinor + BigInt(row.spendMinor),
           revenueMinor: sum.revenueMinor + BigInt(row.revenueMinor),

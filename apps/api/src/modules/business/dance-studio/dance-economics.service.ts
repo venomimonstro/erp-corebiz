@@ -129,8 +129,8 @@ export class DanceEconomicsService {
         sourceId:input.sourceId??null,
         amountMinor:input.amountMinor,
         dueAt,
-        note:input.note,
-        requestKey:input.requestKey
+        ...(input.note !== undefined ? {note: input.note} : {}),
+        ...(input.requestKey !== undefined ? {requestKey: input.requestKey} : {})
       });
     });
   }
@@ -3278,7 +3278,7 @@ export class DanceEconomicsService {
     if(!/^\d{4}-\d{2}$/.test(value)){
       throw new BadRequestException("Месяц должен быть в формате YYYY-MM");
     }
-    const [year,monthNumber]=value.split("-").map(Number);
+    const [year = NaN, monthNumber = NaN]=value.split("-").map(Number);
     if(
       !Number.isInteger(year) ||
       !Number.isInteger(monthNumber) ||
